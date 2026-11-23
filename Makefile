@@ -1,9 +1,9 @@
 # tcs-helpers: one copy of what the tcs projects share for packaging, used
 # from this checkout rather than installed.
 #
-#   make README.html write README.html from README.md
+#   make index.html  write index.html from README.md
 #   make hooks       have git run githooks/pre-commit here, which keeps
-#                    README.html up to date in each commit
+#                    index.html up to date in each commit
 #   make check       shellcheck every script, compile
 #                    third-party-notices.py, and test
 #                    install-packages.sh's choice of installer
@@ -29,13 +29,14 @@ all:
 help:
 	@sed -n 's/^#   //p' Makefile
 
-# README.md is the documentation; README.html is it as a page of its own,
-# with pandoc's --standalone giving it a head and a title: README.md's own
-# first heading, made the page's title, with a table of contents under it.
-README.html: README.md
+# README.md is the documentation; index.html is it as a page of its own,
+# the one a web server gives for the directory, with pandoc's --standalone
+# giving it a head and a title: README.md's own first heading, made the
+# page's title, with a table of contents under it.
+index.html: README.md
 	pandoc --standalone --shift-heading-level-by=-1 --toc --toc-depth=3 \
 		--metadata toc-title=Contents --metadata pagetitle=tcs-helpers \
-		README.md -o README.html
+		README.md -o index.html
 
 .PHONY: hooks
 hooks:

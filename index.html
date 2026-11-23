@@ -433,7 +433,16 @@ Two things keep those pages up to date, both from
 checks the names first: see <a href="#operational-names">Operational
 names</a>. For each <code>.rst</code> or <code>.md</code> file a commit
 changes whose directory’s Makefile has a rule for its page, it rebuilds
-the page and adds it to the commit. It refuses a commit whose staged
+the page and adds it to the commit.</li>
+<li>A source’s page has its name, <code>NAME.rst</code> or
+<code>NAME.md</code> making <code>NAME.html</code>, except a directory’s
+README: <code>README.rst</code> or <code>README.md</code> makes
+<code>index.html</code>, the page a web server gives for the directory,
+so that a project’s site has a page at every directory, while the README
+keeps the name GitHub shows when the directory is browsed, and Cargo and
+PyPI read. Where the directory’s Makefile has no rule for
+<code>index.html</code> yet, the README’s page is
+<code>README.html</code>, as it was. It refuses a commit whose staged
 source also has changes that are not staged, since the page would be
 built from text the commit does not hold. A project’s
 <code>make hooks</code> points git’s <code>core.hooksPath</code> at this
@@ -830,10 +839,10 @@ class="sourceCode sh"><code class="sourceCode bash"><span id="cb16-1"><a href="#
 <code>make install</code> was given, if any were.</p>
 <h1 id="this-documentation">This documentation</h1>
 <p>This file, <code>README.md</code>, is the documentation, in Markdown.
-<code>make README.html</code> writes <code>README.html</code> from it
-with pandoc, for reading in a browser; this checkout’s own pre-commit
-hook does that and commits the two together once <code>make hooks</code>
-has been run here.</p>
+<code>make index.html</code> writes <code>index.html</code> from it with
+pandoc, for reading in a browser; this checkout’s own pre-commit hook
+does that and commits the two together once <code>make hooks</code> has
+been run here.</p>
 <h1 id="checking">Checking</h1>
 <p><code>make check</code> runs
 <code>bin/operational-names --self-test</code>, which holds the rule to

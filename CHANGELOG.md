@@ -9,6 +9,16 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.13.0] - 2026-11-22
+
+### Changed
+
+- `bin/html-pages` builds a directory's README, `README.rst` or
+  `README.md`, into `index.html`, the page a web server gives for the
+  directory, where the directory's Makefile has a rule for it, and into
+  `README.html` where it has not yet, so a project converts a directory
+  at a time. tcs-helpers' own page is `index.html`.
+
 ## [0.12.0] - 2026-11-22
 
 ### Added

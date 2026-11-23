@@ -114,7 +114,14 @@ keep those pages up to date, both from `bin/html-pages`:
 - The pre-commit hook, `githooks/pre-commit`, which also checks the names
   first: see [Operational names](#operational-names). For each `.rst` or `.md`
   file a commit changes whose directory's Makefile has a rule for its
-  page, it rebuilds the page and adds it to the commit. It refuses a
+  page, it rebuilds the page and adds it to the commit.
+- A source's page has its name, `NAME.rst` or `NAME.md` making
+  `NAME.html`, except a directory's README: `README.rst` or `README.md`
+  makes `index.html`, the page a web server gives for the directory, so
+  that a project's site has a page at every directory, while the README
+  keeps the name GitHub shows when the directory is browsed, and Cargo
+  and PyPI read. Where the directory's Makefile has no rule for
+  `index.html` yet, the README's page is `README.html`, as it was. It refuses a
   commit whose staged source also has changes that are not staged, since
   the page would be built from text the commit does not hold. A
   project's `make hooks` points git's `core.hooksPath` at this checkout's
@@ -451,7 +458,7 @@ were.
 ## This documentation
 
 This file, `README.md`, is the documentation, in Markdown. `make
-README.html` writes `README.html` from it with pandoc, for reading in a
+index.html` writes `index.html` from it with pandoc, for reading in a
 browser; this checkout's own pre-commit hook does that and commits the two
 together once `make hooks` has been run here.
 

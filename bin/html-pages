@@ -11,7 +11,11 @@
 #                             source
 #
 # Each page is built by make in its own directory, from the rule there for
-# it: a source whose directory has no rule for its page has none.
+# it: a source whose directory has no rule for its page has none. A
+# source's page has its name, NAME.rst or NAME.md making NAME.html, but for
+# a directory's README: README.rst or README.md makes index.html, the page a
+# web server gives for the directory, where the directory's Makefile has a
+# rule for index.html, and README.html where it has not yet.
 #
 # It is run from the checkout, as everything in tcs-helpers is, in the top
 # directory of the project's work tree.
@@ -36,6 +40,23 @@ has_rule() {
 	make -C "$1" -n -B "$2" > /dev/null 2>&1
 }
 
+# Prints the page a source is built into: see the head of this file.
+#
+# Arguments:
+#   $1  The source's directory.
+#   $2  The source's name within it.
+#
+# Returns:
+#   0, and the page's name within the directory.
+page_of() {
+	stem=${2%.*}
+	if [ "$stem" = README ] && has_rule "$1" index.html; then
+		echo index.html
+	else
+		echo "$stem.html"
+	fi
+}
+
 # Rebuilds the page of each staged source, and stages it.
 #
 # A source with changes that are not staged is refused: its page would be
@@ -49,7 +70,7 @@ stage() {
 		'*.rst' '*.md')
 	for source in $staged; do
 		dir=$(dirname "$source")
-		page=$(basename "${source%.*}").html
+		page=$(page_of "$dir" "$(basename "$source")")
 		has_rule "$dir" "$page" || continue
 		if ! git diff --quiet -- "$source"; then
 			echo "html-pages: $source has changes that are not" \
