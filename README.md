@@ -208,6 +208,38 @@ changes a Cargo manifest or lock file, a `pyproject.toml`, Python or
 `categories.toml`, or adds a file, so that a dependency on a tool, or a
 directory in no category, is refused when it is committed.
 
+## The newest stable Rust
+
+Every TCS project builds with the newest stable Rust. Each says so in a
+`rust-toolchain.toml` at its top:
+
+```toml
+[toolchain]
+channel = "stable"
+```
+
+That names a channel, not a release, so it keeps a build on stable --
+not a nightly, not an old release some `rustup override` chose -- without
+bringing stable up to date: a stable installed months ago is still
+`stable` to rustup. `bin/rust-current` is what notices. Run in a project,
+it asks rustup which toolchain a build there would use, fails unless that
+is stable, and fails where a newer stable has been released, saying to run
+`rustup update stable`. Every project runs it from `make rust-current`,
+which its own checks run:
+
+```make
+.PHONY: rust-current
+rust-current: tcs-helpers
+	$(TCS_HELPERS)/bin/rust-current
+```
+
+Asking whether a newer stable is out needs the network, so where rustup
+cannot ask -- offline, or rustup not there, as in a build that brings its
+own Rust -- it warns and passes. A build that must use another release on
+purpose says so by name, which outranks the file: `cargo +nightly`, or
+`RUSTUP_TOOLCHAIN=1.75` in a job that holds a project to its
+`rust-version`.
+
 ## Third-party notices
 
 Nearly every Rust crate's licence -- MIT, Apache-2.0, the BSD licences,
@@ -426,7 +458,8 @@ together once `make hooks` has been run here.
 ## Checking
 
 `make check` runs `bin/operational-names --self-test`, which holds the rule
-to names it must judge rightly, compiles `third-party-notices.py`, runs
+to names it must judge rightly, and `bin/rust-current --self-test`, which
+holds its reading of `rustup check` to what rustup writes, compiles `third-party-notices.py`, runs
 shellcheck on every
 script, `links.sh.in` with its
 placeholders filled in, and `packaging/test-install-packages.sh`, which

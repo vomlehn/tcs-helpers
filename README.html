@@ -248,8 +248,13 @@ id="toc-using-it-from-a-project">Using it from a project</a></li>
 categories</a></li>
 <li><a href="#operational-names" id="toc-operational-names">Operational
 names</a></li>
+<li><a href="#the-newest-stable-rust"
+id="toc-the-newest-stable-rust">The newest stable Rust</a></li>
 <li><a href="#third-party-notices"
 id="toc-third-party-notices">Third-party notices</a></li>
+<li><a href="#building-packages-for-older-systems"
+id="toc-building-packages-for-older-systems">Building packages for older
+systems</a></li>
 <li><a href="#publishing-a-release"
 id="toc-publishing-a-release">Publishing a release</a></li>
 <li><a href="#what-make-install-does-in-a-project"
@@ -387,6 +392,19 @@ the Rust crates compiled into it: see below</td>
 <td><code>release.sh</code></td>
 <td>Publishes the packages as a GitHub release, for
 <code>make publish-release</code>: see below</td>
+</tr>
+<tr>
+<td><code>portable/</code></td>
+<td>The portable build: <code>Containerfile</code>, an Ubuntu 22.04
+image with what building and packaging every project needs, and
+<code>portable.sh</code>, which builds a project’s packages in it, for
+<code>make portable-packages</code>: see below</td>
+</tr>
+<tr>
+<td><code>cite.sh</code></td>
+<td>Brings a project’s <code>CITATION.cff</code> to a release, its
+version and date, and commits and pushes it; <code>release.sh</code>
+runs it once a release is published: see below</td>
 </tr>
 <tr>
 <td><code>attribution/</code></td>
@@ -544,6 +562,30 @@ when a commit changes a Cargo manifest or lock file, a
 <code>pyproject.toml</code>, Python or <code>categories.toml</code>, or
 adds a file, so that a dependency on a tool, or a directory in no
 category, is refused when it is committed.</p>
+<h1 id="the-newest-stable-rust">The newest stable Rust</h1>
+<p>Every TCS project builds with the newest stable Rust. Each says so in
+a <code>rust-toolchain.toml</code> at its top:</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode toml"><code class="sourceCode toml"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[toolchain]</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="dt">channel</span> <span class="op">=</span> <span class="st">&quot;stable&quot;</span></span></code></pre></div>
+<p>That names a channel, not a release, so it keeps a build on stable –
+not a nightly, not an old release some <code>rustup override</code>
+chose – without bringing stable up to date: a stable installed months
+ago is still <code>stable</code> to rustup.
+<code>bin/rust-current</code> is what notices. Run in a project, it asks
+rustup which toolchain a build there would use, fails unless that is
+stable, and fails where a newer stable has been released, saying to run
+<code>rustup update stable</code>. Every project runs it from
+<code>make rust-current</code>, which its own checks run:</p>
+<pre class="make"><code>.PHONY: rust-current
+rust-current: tcs-helpers
+    $(TCS_HELPERS)/bin/rust-current</code></pre>
+<p>Asking whether a newer stable is out needs the network, so where
+rustup cannot ask – offline, or rustup not there, as in a build that
+brings its own Rust – it warns and passes. A build that must use another
+release on purpose says so by name, which outranks the file:
+<code>cargo +nightly</code>, or <code>RUSTUP_TOOLCHAIN=1.75</code> in a
+job that holds a project to its <code>rust-version</code>.</p>
 <h1 id="third-party-notices">Third-party notices</h1>
 <p>Nearly every Rust crate’s licence – MIT, Apache-2.0, the BSD
 licences, Zlib, Unicode-3.0, the SIL Open Font License of a font a crate
@@ -582,13 +624,35 @@ one, which they meet with Slint’s attribution badge in their
 READMEs.</p>
 <p>cargo runs offline, so the workspace must have been built, as
 <code>install-files</code> has done by then.</p>
+<h1 id="building-packages-for-older-systems">Building packages for older
+systems</h1>
+<p>A program needs a C library at least as new as the one it was built
+against, so packages built on a new system will not install on an older
+one. <code>make portable-packages</code> builds the project’s packages
+on Ubuntu 22.04, whose glibc is 2.35, in a Podman container, so that
+they install on Ubuntu 22.04 and later, Debian 12 and a current
+Fedora:</p>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> portable-packages             <span class="co"># build/packages, as make packages</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
+<p>The image, <code>tcs-portable-build</code>, is built from
+<code>packaging/portable/Containerfile</code> the first time;
+<code>PORTABLE_REBUILD=1</code> builds it again, with the newest Rust
+and Ubuntu’s updates. The directory holding the project, and so the
+checkouts beside it, is mounted at the same path, and the build runs as
+whoever runs it. Cargo builds into <code>target/portable</code>, apart
+from the host’s <code>target</code>, and keeps its downloads between
+builds in the volume <code>tcs-portable-cargo</code>. The
+<code>.deb</code> files are compressed with xz, which every dpkg reads,
+rather than zstd, which older ones do not.</p>
 <h1 id="publishing-a-release">Publishing a release</h1>
 <p><code>make publish-release</code> builds the project’s packages and
 publishes them as a GitHub release, with <code>gh</code>:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag v1.2.0 <span class="kw">&amp;&amp;</span> <span class="fu">git</span> push origin v1.2.0</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_NOTES=notes.md</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md <span class="dt">\</span></span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    RELEASE_FLAGS=--prerelease</span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag v1.2.0 <span class="kw">&amp;&amp;</span> <span class="fu">git</span> push origin v1.2.0</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_NOTES=notes.md</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md <span class="dt">\</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    RELEASE_FLAGS=--prerelease</span></code></pre></div>
 <p>The notes are the project’s, written for the release. After them come
 the attributions the project names in <code>RELEASE_ATTRIBUTION</code>,
 each from <code>packaging/attribution/&lt;name&gt;.md</code>: a licence
@@ -596,10 +660,28 @@ of something compiled into the packages may ask to be credited where the
 packages are downloaded, as Slint’s royalty-free licence does, and the
 project says so once rather than each release remembering it:</p>
 <pre class="make"><code>RELEASE_ATTRIBUTION := slint</code></pre>
+<p>A release’s packages are built with
+<code>make portable-packages</code>, so that they install on older
+systems; <code>RELEASE_BUILD=packages</code> builds them on this system
+instead.</p>
 <p>Nothing is published if the tag is not on GitHub, the tag has a
 release already, or a package has no <code>THIRD-PARTY-NOTICES</code>. A
 release that exists is left alone; replace its files with
 <code>gh release upload --clobber</code>.</p>
+<p>Once the release is published, <code>cite.sh</code> brings the
+project’s <code>CITATION.cff</code>, where it has one, to it, so that
+GitHub’s “Cite this repository” names the latest release:
+<code>version:</code> becomes the tag’s version, without its
+<code>v</code>, and <code>date-released:</code> today’s date in UTC. The
+file is committed alone, on the branch checked out, and pushed. A
+prerelease, or a tag that is not <code>v</code> and a version, leaves it
+alone, and so does a project without one. Nothing is published while the
+file has changes that are not committed, since publishing commits it. To
+bring it to a release by hand, run <code>packaging/cite.sh v1.2.0</code>
+from the top of the project.</p>
+<p>The tag’s own copy of the file is the one committed before the tag,
+and so cites the release before; the branch’s copy, which GitHub shows,
+cites the new one.</p>
 <h1 id="what-make-install-does-in-a-project">What
 <code>make install</code> does in a project</h1>
 <p><code>make install</code> builds the project’s packages, the .deb and
@@ -691,11 +773,11 @@ the one it installs</td>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb10"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install DRY_RUN=1                      <span class="co"># see what it would do</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install                                <span class="co"># do it</span></span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="va">PACKAGE_FORMAT</span><span class="op">=</span>rpm <span class="fu">make</span> install DRY_RUN=1   <span class="co"># the RPM, on any system</span></span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install DRY_RUN=1                      <span class="co"># see what it would do</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install                                <span class="co"># do it</span></span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="va">PACKAGE_FORMAT</span><span class="op">=</span>rpm <span class="fu">make</span> install DRY_RUN=1   <span class="co"># the RPM, on any system</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>On a system it does not know, <code>make install</code> stops, naming
 the <code>ID</code> and <code>ID_LIKE</code> it read and saying to give
 <code>PACKAGE_FORMAT</code> and, if need be, <code>INSTALLER</code>. If
@@ -716,9 +798,9 @@ and which a developer can use to install without a package.
 given either.</p>
 <h1 id="keeping-it-up-to-date">Keeping it up to date</h1>
 <p>Pull it as you would any other repository:</p>
-<div class="sourceCode" id="cb11"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> pull</span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> pull</span></code></pre></div>
 <p>The projects use whatever the checkout holds, so a change here
 reaches them at their next build. A project that needs a newer version
 than the checkout’s says so and stops, naming the version it needs.</p>
@@ -729,8 +811,8 @@ the version it requires.</p>
 <h1 id="uninstalling">Uninstalling</h1>
 <p>Since nothing is installed, removing tcs-helpers is removing its
 checkout:</p>
-<div class="sourceCode" id="cb12"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
 <p>The projects then cannot build their packages until it is cloned
 again; everything else they do – building, testing, their own
 documentation – does not use it.</p>
@@ -739,9 +821,9 @@ documentation – does not use it.</p>
 in <code>~/bin</code> and an empty <code>~/lib/tcs-helpers</code>. On a
 machine where that was done, remove them before removing the
 checkout:</p>
-<div class="sourceCode" id="cb13"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>That removes <code>~/bin/tcs-helpers</code> and
 <code>~/lib/tcs-helpers</code>, or the same under the
 <code>PREFIX</code>, <code>BINDIR</code> and <code>DATADIR</code> that
@@ -755,7 +837,9 @@ has been run here.</p>
 <h1 id="checking">Checking</h1>
 <p><code>make check</code> runs
 <code>bin/operational-names --self-test</code>, which holds the rule to
-names it must judge rightly, compiles
+names it must judge rightly, and
+<code>bin/rust-current --self-test</code>, which holds its reading of
+<code>rustup check</code> to what rustup writes, compiles
 <code>third-party-notices.py</code>, runs shellcheck on every script,
 <code>links.sh.in</code> with its placeholders filled in, and
 <code>packaging/test-install-packages.sh</code>, which runs

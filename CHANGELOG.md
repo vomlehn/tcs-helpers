@@ -9,6 +9,18 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.12.0] - 2026-11-22
+
+### Added
+
+- `bin/rust-current`, which fails where a project would be built with a
+  Rust other than the newest stable: a toolchain other than the stable
+  channel, or a stable that a newer release has overtaken, saying to run
+  `rustup update stable`. Offline, or without rustup, it warns and passes.
+  Every project runs it from `make rust-current`, beside the
+  `rust-toolchain.toml` that keeps its builds on the stable channel: see
+  "The newest stable Rust" in README.md.
+
 ## [0.11.0] - 2026-11-14
 
 ### Changed

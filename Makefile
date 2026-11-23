@@ -57,6 +57,8 @@ check:
 	@echo "shellcheck found nothing"
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
+	python3 -I bin/rust-current --self-test
+	@echo "rust-current reads rustup rightly"
 	$(MAKE) --no-print-directory operational-names
 
 # Hold categories.toml to the files here, as every TCS project does: see
