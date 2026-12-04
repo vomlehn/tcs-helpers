@@ -9,6 +9,16 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.14.0] - 2026-12-03
+
+### Added
+
+- `packaging/third-party-notices.py --also <workspace> [<crate>...]`, for
+  a package built in more than one Cargo workspace: one file lists every
+  crate compiled into any of them, once, and leaves out the crates of
+  any of the workspaces, which are the package's own. One workspace is
+  given as before.
+
 ## [0.13.0] - 2026-11-22
 
 ### Changed

@@ -274,6 +274,18 @@ ships, their texts following the list, each printed once. A crate that
 ships none gets the standard text of its licence from `packaging/licences`
 or `LICENSE-APACHE`, with its authors as the copyright holders.
 
+A package built in more than one workspace -- a library in one, a Python
+extension module in another -- names each of the others after `--also`,
+with its crates, and gets one file listing every crate once:
+
+```make
+$(THIRD_PARTY_NOTICES) rust $(RT_DOCDIR)/THIRD-PARTY-NOTICES tcsxtce \
+	tcsxtce-c --also rust/tcsxtce-python
+```
+
+A crate of any of the workspaces is the package's own and isn't listed,
+even where another of them takes it as a path dependency.
+
 The standard library's notices, the toolchain's `COPYRIGHT-library.html`,
 quote the licence and notice files of every crate the library is built
 from: over two hundred and fifty, most of them the same few texts. Each

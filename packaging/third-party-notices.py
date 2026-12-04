@@ -2,6 +2,7 @@
 """Writes the notices a package owes the Rust crates compiled into it.
 
     third-party-notices.py <workspace> <output> <package> [<crate>...]
+                           [--also <workspace> [<crate>...]]...
 
 It is tcs-helpers', shared by the TCS projects, and run from its checkout.
 <workspace> is the directory of the Cargo workspace the package's programs
@@ -9,7 +10,11 @@ and libraries are built in; <output> the file to write, which a project's
 install-files puts in the package's documentation directory as
 THIRD-PARTY-NOTICES; <package> the package's name, for the file's heading;
 and each <crate> one of the workspace's crates whose programs or libraries
-the package ships, every one in the workspace if none is named.
+the package ships, every one in the workspace if none is named. A package
+built in more than one workspace names each of the others after --also,
+with its crates as the first's are; the file lists every crate once, and
+a crate of any of the workspaces is the package's own, not a third
+party's, even where another of them takes it as a path dependency.
 
 Nearly every crate's licence -- MIT, Apache-2.0, the BSD licences, Zlib,
 Unicode-3.0, the SIL Open Font License of a font a crate embeds -- requires
@@ -445,6 +450,29 @@ def entry(p, texts):
 	return "\n".join(lines)
 
 
+def groups(args):
+	"""Splits the command line's workspaces and their crates.
+
+	Args:
+	    args: The arguments after <package>: the first workspace's
+	          crates, then each --also, its workspace and its crates.
+
+	Returns:
+	    A list of (workspace, crates), the first workspace's first.
+	"""
+	found = []
+	for i, arg in enumerate(args):
+		if i == 0 or args[i - 1] == "--also":
+			if arg == "--also":
+				fail("--also needs a workspace")
+			found.append((arg, []))
+		elif arg != "--also":
+			found[-1][1].append(arg)
+	if args[-1] == "--also":
+		fail("--also needs a workspace")
+	return found
+
+
 def main(argv):
 	"""Writes the notices for the package.
 
@@ -456,26 +484,40 @@ def main(argv):
 	"""
 	if len(argv) < 4:
 		print("usage: third-party-notices.py <workspace> <output> "
-		      "<package> [<crate>...]", file=sys.stderr)
+		      "<package> [<crate>...] [--also <workspace> "
+		      "[<crate>...]]...", file=sys.stderr)
 		return 2
-	workspace, output, package = argv[1:4]
+	output, package = argv[2:4]
+	spaces = groups([argv[1], *argv[4:]])
 
 	# For the host alone, as cargo tree is, so that the crates only
 	# other systems are built with, which were never fetched, are not
-	# asked for.
-	meta = json.loads(cargo(workspace, "metadata", "--format-version",
-				"1", "--filter-platform", host()))
-	members = set(meta["workspace_members"])
-	by_name = {(p["name"], p["version"]): p for p in meta["packages"]}
+	# asked for. A crate is the package's own if it is a member of any
+	# of the workspaces, known by its manifest, which is the same file
+	# whichever workspace takes it.
+	own = set()
+	crates = {}
+	for workspace, names in spaces:
+		meta = json.loads(cargo(workspace, "metadata",
+					"--format-version", "1",
+					"--filter-platform", host()))
+		members = set(meta["workspace_members"])
+		by_name = {(p["name"], p["version"]): p
+			   for p in meta["packages"]}
+		own |= {os.path.realpath(p["manifest_path"])
+			for p in meta["packages"] if p["id"] in members}
+		for key in compiled_in(workspace, names):
+			p = by_name.get(key)
+			if p is None:
+				fail(f"cargo tree names {key[0]} {key[1]}, "
+				     f"which cargo metadata does not; run "
+				     f"cargo fetch in {workspace}")
+			crates.setdefault(key, p)
 	texts = Texts()
 	entries = []
-	for key in sorted(compiled_in(workspace, argv[4:])):
-		p = by_name.get(key)
-		if p is None:
-			fail(f"cargo tree names {key[0]} {key[1]}, which "
-			     f"cargo metadata does not; run cargo fetch in "
-			     f"{workspace}")
-		if p["id"] not in members:
+	for key in sorted(crates):
+		p = crates[key]
+		if os.path.realpath(p["manifest_path"]) not in own:
 			entries.append(entry(p, texts))
 
 	rustc = subprocess.run(["rustc", "-V"], capture_output=True,
