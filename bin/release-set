@@ -26,7 +26,14 @@ than refused, until it can go.
 
 usage: release-set [--set RELEASE_SET_TOML] [--except NAME=WHY]...
                    [PROJECT]
+       release-set [--set RELEASE_SET_TOML] --cargo-home DIR [PROJECT]
        release-set --self-test
+
+--cargo-home writes, in DIR, a cargo home that builds the project from the
+checkouts beside it instead: every crate of the set that one of them
+holds, patched to that checkout, which must be at the set's version. With
+CARGO_HOME=DIR a build tries the whole set as it stands in the checkouts,
+before any of it is published.
 
 PROJECT is the project's work tree, by default the one the current
 directory is in. Exits 0 if nothing is wrong, warnings or not, and 1
@@ -34,6 +41,7 @@ otherwise.
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -438,6 +446,94 @@ def run(root, release_set, excepted):
     return report
 
 
+def siblings(root, crates):
+    """Finds the crates of the set in the checkouts beside a project, the
+    first checkout, by name, that holds each.
+
+    Args:
+        root:   The project's work tree; its own crates are not looked for.
+        crates: The set's crates, each with its version.
+
+    Returns:
+        (found, wrong): each crate found, with the directory of its
+        manifest; and, for each found at another version than the set's,
+        what to do about it.
+    """
+    found, wrong = {}, []
+    for checkout in sorted(root.parent.iterdir()):
+        # A checkout's own .git is a directory; a worktree's is a file,
+        # and a worktree is someone's work in progress, not the checkout.
+        if checkout == root or not (checkout / ".git").is_dir():
+            continue
+        for manifest in tracked(checkout):
+            if manifest.name != "Cargo.toml" or not manifest.exists():
+                continue
+            data = tomllib.loads(manifest.read_text())
+            name = data.get("package", {}).get("name")
+            if name not in crates or name in found:
+                continue
+            version = package_version(manifest, data)
+            if version != crates[name]:
+                wrong.append(
+                    f"{manifest}: {name} is {version} there and "
+                    f"{crates[name]} in the release set: check out the "
+                    f"release set's version there, or bring it up to it")
+                continue
+            found[name] = manifest.parent
+    return found, wrong
+
+
+def cargo_home(root, crates, home):
+    """Writes a cargo home that builds a project from the checkouts beside
+    it, every crate of the set patched to the checkout that holds it.
+
+    The registry and the git checkouts are the user's own, linked, so that
+    nothing is fetched again, and the user's config.toml is carried over.
+    Builds that cargo starts itself, such as a test that builds another
+    crate, read the same home, which is why this is a cargo home and not a
+    --config file.
+
+    Args:
+        root:   The project's work tree.
+        crates: The set's crates, each with its version.
+        home:   The directory to write it in.
+
+    Returns:
+        0 if it was written, 1 if a checkout is at another version than
+        the set's or the user's config.toml already patches crates.io.
+    """
+    found, wrong = siblings(root, crates)
+    for message in wrong:
+        print(f"release-set: {message}", file=sys.stderr)
+    user = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    config = ""
+    if (user / "config.toml").exists():
+        config = (user / "config.toml").read_text()
+        if "patch" in tomllib.loads(config):
+            print(f"release-set: {user / 'config.toml'} patches crates "
+                  f"already: build from the checkouts by hand",
+                  file=sys.stderr)
+            return 1
+    if wrong:
+        return 1
+    home.mkdir(parents=True, exist_ok=True)
+    for shared in ("registry", "git"):
+        link = home / shared
+        if not link.is_symlink():
+            (user / shared).mkdir(parents=True, exist_ok=True)
+            link.symlink_to(user / shared)
+    lines = [config.rstrip(), "", "# Written by tcs-helpers' release-set "
+             "--cargo-home: every crate of the", "# release set, from the "
+             "checkout beside this project that holds it.",
+             "[patch.crates-io]"]
+    for name, path in sorted(found.items()):
+        lines.append(f'{name} = {{ path = "{path}" }}')
+    (home / "config.toml").write_text("\n".join(lines).lstrip() + "\n")
+    print(f"release-set: {home} builds {root.name} from the checkouts of "
+          f"{len(found)} crates of the release set beside it")
+    return 0
+
+
 def self_test():
     """Checks the version arithmetic against cases worked by hand.
 
@@ -488,6 +584,9 @@ def main():
                         help="warn of NAME, saying WHY, rather than refuse")
     parser.add_argument("--self-test", action="store_true",
                         help="check the version arithmetic, and stop")
+    parser.add_argument("--cargo-home", metavar="DIR",
+                        help="write a cargo home in DIR that builds the "
+                        "project from the checkouts beside it, and stop")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
@@ -499,6 +598,9 @@ def main():
         ["git", "-C", args.project, "rev-parse", "--show-toplevel"],
         check=True, capture_output=True, text=True).stdout.strip())
     release_set = tomllib.loads(Path(args.set).read_text())
+    if args.cargo_home:
+        return cargo_home(root, release_set.get("crates", {}),
+                          Path(args.cargo_home).resolve())
     report = run(root, release_set, excepted)
     for warning in report.warnings:
         print(f"release-set: warning: {warning}", file=sys.stderr)

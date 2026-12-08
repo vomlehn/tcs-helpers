@@ -9,6 +9,16 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.16.0] - 2026-12-08
+
+### Added
+
+- `release-set --cargo-home DIR`, which writes a cargo home that builds a
+  project from the checkouts beside it, every crate of the release set
+  patched to the checkout that holds it, so that the set can be tested
+  as a whole before any of it is published. See README.md's "Testing the
+  set before it is published".
+
 ## [0.15.1] - 2026-12-08
 
 ### Changed

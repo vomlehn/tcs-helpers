@@ -252,9 +252,33 @@ Each failure names the file and line, and what to change. A name given
 with `--except` is warned of instead, with why, every run, until it can
 go.
 
+### Testing the set before it is published
+
+A project tests against what is on crates.io, so a change in one project
+that breaks another is found only once the first is published, when the
+version it took can never be used again. `release-set --cargo-home DIR`
+writes a cargo home, in DIR, in which every crate of the set that a
+checkout beside the project holds is patched to that checkout:
+
+```sh
+$(TCS_HELPERS)/bin/release-set --cargo-home target/whole-set
+CARGO_HOME=$(CURDIR)/target/whole-set cargo test --workspace
+```
+
+It is a cargo home rather than a `--config` file so that the builds the
+tests start themselves read it too. The registry and git checkouts are
+linked to the user's own, so nothing is fetched again, and the user's
+`config.toml` is carried over. It fails where a checkout holds a crate of
+the set at another version than the set's, saying which. A git worktree
+is not taken for its checkout. A project gives it as `make whole-set`,
+which its `make test-all` runs.
+
+### Moving the set
+
 To move the set, change `release-set.toml` first, then each project until
-`make release-set` passes in all of them; then run the full test pass on
-the set, and publish it. The pre-commit hook runs `make release-set` when
+`make release-set` passes in all of them; run `make whole-set` in each
+against the others' checkouts; then run the full test pass on the set,
+and publish it. The pre-commit hook runs `make release-set` when
 a commit changes a Cargo manifest or lock file or a `pyproject.toml`.
 
 ## The newest stable Rust
