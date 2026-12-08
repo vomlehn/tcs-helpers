@@ -17,10 +17,10 @@ tcslog = "0.7.0"
 # tcslog-tools
 tcslog-tools = "0.3.1"
 # tcs-xtce
-tcsxtce = "0.8.0"
-tcsxtce-parse = "0.8.0"
-tcs-xtce-format = "0.8.0"
-tcs-xtce = "0.8.0"
+tcsxtce = "0.8.1"
+tcsxtce-parse = "0.8.1"
+tcs-xtce-format = "0.8.1"
+tcs-xtce = "0.8.1"
 tcsccsds = "0.3.1"
 # tcscrc
 tcscrc = "0.1.0"
@@ -36,8 +36,8 @@ tcspecial = "0.1.0"
 # The Python distributions, by their names in pyproject.toml.
 [python]
 tcslog = "0.7.0"
-tcsxtce = "0.8.0"
-tcsxtce-parse = "0.8.0"
+tcsxtce = "0.8.1"
+tcsxtce-parse = "0.8.1"
 tcsccsds = "0.3.1"
 tcscrc = "0.1.0"
 tcspecial-moc = "0.3.1"

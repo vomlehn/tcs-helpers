@@ -9,6 +9,14 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.15.1] - 2026-12-08
+
+### Changed
+
+- The release set has tcs-xtce at 0.8.1, whose runtime, tcsxtce, builds
+  without CORE-MATH's C for a target with no C library, such as the
+  browser's.
+
 ## [0.15.0] - 2026-12-08
 
 ### Added
