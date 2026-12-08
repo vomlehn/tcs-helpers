@@ -215,6 +215,48 @@ changes a Cargo manifest or lock file, a `pyproject.toml`, Python or
 `categories.toml`, or adds a file, so that a dependency on a tool, or a
 directory in no category, is refused when it is committed.
 
+## The release set
+
+The TCS deliverables are released as a set: every crate published on
+crates.io and every Python distribution, each at the version released
+with the others and tested with them. `release-set.toml` names the set
+and each version in it, and is the one statement of it.
+
+A project's own pins only make it consistent with itself: tcspecial built
+and passed every test on tcslog 0.3.1 and tcsxtce 0.7.0 long after tcslog
+0.7.0 and tcsxtce 0.8.0 were made, because nothing it ran asked whether
+those were the versions being released. `bin/release-set` asks. Every
+project runs it from `make release-set`, which its `make check` runs:
+
+```sh
+$(TCS_HELPERS)/bin/release-set \
+	--except 'tcsos=why, until it can go'
+```
+
+It reads every Cargo manifest, `Cargo.lock` and `pyproject.toml` git
+tracks in the project, its submodules' too, and fails where:
+
+1. a manifest whose package is in the set gives another version than the
+   set's, or a `pyproject.toml` whose distribution is;
+2. a dependency on a deliverable -- normal, dev, build, for a target, in
+   `[workspace.dependencies]` or in `[patch]` -- asks for a version the
+   set's does not meet;
+3. a dependency on a deliverable is taken from a checkout of another
+   project, by a path outside this one, rather than from crates.io (a path
+   inside the project, to one of its own crates, is how a project builds
+   itself);
+4. a `Cargo.lock` holds a deliverable at any version but the set's;
+5. a Python dependency on a deliverable is not met by the set's version.
+
+Each failure names the file and line, and what to change. A name given
+with `--except` is warned of instead, with why, every run, until it can
+go.
+
+To move the set, change `release-set.toml` first, then each project until
+`make release-set` passes in all of them; then run the full test pass on
+the set, and publish it. The pre-commit hook runs `make release-set` when
+a commit changes a Cargo manifest or lock file or a `pyproject.toml`.
+
 ## The newest stable Rust
 
 Every TCS project builds with the newest stable Rust. Each says so in a
@@ -477,7 +519,9 @@ together once `make hooks` has been run here.
 ## Checking
 
 `make check` runs `bin/operational-names --self-test`, which holds the rule
-to names it must judge rightly, and `bin/rust-current --self-test`, which
+to names it must judge rightly, `bin/release-set --self-test`, which holds
+its reading of Cargo's and Python's version requirements to cases worked
+by hand, and `bin/rust-current --self-test`, which
 holds its reading of `rustup check` to what rustup writes, compiles `third-party-notices.py`, runs
 shellcheck on every
 script, `links.sh.in` with its

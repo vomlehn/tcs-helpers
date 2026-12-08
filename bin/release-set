@@ -1,0 +1,517 @@
+#!/usr/bin/env python3
+"""release-set: holds a TCS project to the release set.
+
+The release set, ../release-set.toml, names every TCS deliverable -- each
+crate published on crates.io and each Python distribution -- at the
+version released with the others and tested with them. A project that
+builds with an older version of another deliverable than the set's, or
+from a checkout of another project, is not what the set was tested as,
+however well its own tests pass: its own pins make it consistent, and
+only this says whether it is current. So, over every file git tracks in
+the project:
+
+  * a Cargo manifest whose package is a deliverable gives the set's
+    version, and a pyproject.toml whose distribution is one gives its;
+  * every dependency on a deliverable, normal, dev, build, for a target,
+    in [workspace.dependencies] or in [patch], asks for a version the
+    set's version meets, and takes the deliverable either from crates.io
+    or by a path inside this project, never from a checkout of another
+    project;
+  * every Cargo.lock holds each deliverable at the set's version and no
+    other;
+  * every Python dependency on a deliverable is met by the set's version.
+
+A name given with --except is warned of on every run, with why, rather
+than refused, until it can go.
+
+usage: release-set [--set RELEASE_SET_TOML] [--except NAME=WHY]...
+                   [PROJECT]
+       release-set --self-test
+
+PROJECT is the project's work tree, by default the one the current
+directory is in. Exits 0 if nothing is wrong, warnings or not, and 1
+otherwise.
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DEFAULT_SET = HERE.parent / "release-set.toml"
+
+# The tables of a Cargo manifest that name dependencies.
+DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
+
+
+def parse_version(text):
+    """Reads a version, ignoring any pre-release or build part.
+
+    Args:
+        text: The version, such as "0.7.0", "0.7" or "1".
+
+    Returns:
+        Its numbers, as a tuple of three, the missing ones 0, and how many
+        were given.
+    """
+    core = re.split(r"[-+]", text.strip(), maxsplit=1)[0]
+    parts = [int(p) for p in core.split(".") if p != ""]
+    given = len(parts)
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts[:3]), given
+
+
+def cargo_meets(requirement, version):
+    """Says whether a Cargo version requirement is met by a version.
+
+    Args:
+        requirement: The requirement, as a manifest gives it: "0.7",
+                     "=0.8.0", "^1.2", "~0.3", ">=0.1, <0.2" or "*".
+        version:     The version, such as "0.7.0".
+
+    Returns:
+        True if every comparator in the requirement is met.
+    """
+    have, _ = parse_version(version)
+    for comparator in requirement.split(","):
+        comparator = comparator.strip()
+        if comparator in ("", "*"):
+            continue
+        match = re.fullmatch(r"(>=|<=|>|<|=|\^|~)?\s*(.+)", comparator)
+        op, text = match.group(1) or "^", match.group(2)
+        if "*" in text:
+            text = text.split(".*")[0].split("*")[0] or "0"
+            op = "~" if op in ("=", "^") else op
+        want, given = parse_version(text)
+        if op == "=":
+            if given == 3:
+                ok = have == want
+            else:
+                ok = have[:given] == want[:given]
+        elif op == ">=":
+            ok = have >= want
+        elif op == ">":
+            ok = have > want
+        elif op == "<=":
+            ok = have <= want
+        elif op == "<":
+            ok = have < want
+        elif op == "~":
+            upper = (want[0] + 1, 0, 0) if given == 1 else \
+                (want[0], want[1] + 1, 0)
+            ok = want <= have < upper
+        else:
+            # Caret: the leftmost number given that is not zero may not
+            # change.
+            if want[0] != 0 or given == 1:
+                upper = (want[0] + 1, 0, 0)
+            elif want[1] != 0 or given == 2:
+                upper = (0, want[1] + 1, 0)
+            else:
+                upper = (0, 0, want[2] + 1)
+            ok = want <= have < upper
+        if not ok:
+            return False
+    return True
+
+
+def python_meets(specifier, version):
+    """Says whether a PEP 440 specifier set is met by a version.
+
+    Only the operators TCS projects use are understood: ==, !=, ~=, >=,
+    <=, > and <, with a trailing .* on == and !=.
+
+    Args:
+        specifier: The specifiers, such as "~= 0.8.0" or ">=0.7,<0.8".
+        version:   The version, such as "0.8.0".
+
+    Returns:
+        True if every specifier is met; True for an empty one.
+    """
+    have, _ = parse_version(version)
+    for part in specifier.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        match = re.fullmatch(r"(==|!=|~=|>=|<=|>|<)\s*(.+)", part)
+        if not match:
+            return False
+        op, text = match.groups()
+        star = text.endswith(".*")
+        want, given = parse_version(text[:-2] if star else text)
+        if op in ("==", "!="):
+            same = have[:given] == want[:given] if star else have == want
+            ok = same if op == "==" else not same
+        elif op == "~=":
+            if given < 2:
+                return False
+            prefix = given - 1
+            upper = list(want[:prefix])
+            upper[-1] += 1
+            ok = have >= want and have[:prefix] < tuple(upper)
+        elif op == ">=":
+            ok = have >= want
+        elif op == "<=":
+            ok = have <= want
+        elif op == ">":
+            ok = have > want
+        else:
+            ok = have < want
+        if not ok:
+            return False
+    return True
+
+
+def line_of(path, name, table=None):
+    """Finds the line of a manifest that names a dependency or a package.
+
+    Args:
+        path:  The manifest.
+        name:  The name looked for.
+        table: The table it is in, such as "patch.crates-io", where the
+               name may be in several; None to take the first.
+
+    Returns:
+        The number of the line that names it as a key or a table, after
+        the table's header where one is given, or 1 where none does.
+    """
+    key = re.compile(
+        r"^\s*(\[[^\]]*\b" + re.escape(name) + r"\]|\"?" + re.escape(name)
+        + r"\"?\s*=|name\s*=\s*\"" + re.escape(name) + r"\")")
+    header = None
+    if table is not None:
+        header = re.compile(r"^\s*\[\s*" + re.escape(table) + r"\s*\]")
+    lines = path.read_text().splitlines()
+    inside = header is None
+    for number, line in enumerate(lines, 1):
+        if not inside:
+            inside = bool(header.search(line))
+            continue
+        if key.search(line):
+            return number
+    return 1 if header is None else line_of(path, name)
+
+
+class Report:
+    """What a run found: the errors and the warnings, each with its place.
+
+    Attributes:
+        root:     The project's work tree, which places are given from.
+        excepted: The names given with --except, each with why.
+        errors:   The errors found, as lines to print.
+        warnings: The warnings found, as lines to print.
+        warned:   The excepted names already warned of, so each is once.
+    """
+
+    def __init__(self, root, excepted):
+        """Starts an empty report.
+
+        Args:
+            root:     The project's work tree.
+            excepted: The names given with --except, each with why.
+        """
+        self.root = root
+        self.excepted = excepted
+        self.errors = []
+        self.warnings = []
+        self.warned = set()
+
+    def wrong(self, path, line, name, message):
+        """Records an error, or a warning where the name is excepted.
+
+        Args:
+            path:    The file it is in.
+            line:    Its line there.
+            name:    The deliverable it concerns.
+            message: What is wrong and what to do.
+        """
+        place = f"{path.relative_to(self.root)}:{line}"
+        if name in self.excepted:
+            self.warnings.append(
+                f"{place}: {message} (excepted: {self.excepted[name]})")
+            self.warned.add(name)
+        else:
+            self.errors.append(f"{place}: {message}")
+
+
+def package_version(manifest, data):
+    """Gives a manifest's package version, following workspace inheritance.
+
+    Args:
+        manifest: The manifest's path.
+        data:     The manifest, read.
+
+    Returns:
+        The version, or None where none can be found.
+    """
+    version = data.get("package", {}).get("version")
+    if isinstance(version, str):
+        return version
+    if isinstance(version, dict) and version.get("workspace"):
+        for parent in manifest.resolve().parents:
+            candidate = parent / "Cargo.toml"
+            if candidate.exists():
+                outer = tomllib.loads(candidate.read_text())
+                found = outer.get("workspace", {}).get("package", {}) \
+                    .get("version")
+                if found:
+                    return found
+    return None
+
+
+def dependency_tables(data):
+    """Lists every table of a manifest that names dependencies.
+
+    Args:
+        data: The manifest, read.
+
+    Returns:
+        (where, table) pairs: where says which it is, for messages.
+    """
+    tables = []
+    for key in DEP_TABLES:
+        if key in data:
+            tables.append((key, data[key]))
+    for target, inner in data.get("target", {}).items():
+        for key in DEP_TABLES:
+            if key in inner:
+                tables.append((f"target.{target}.{key}", inner[key]))
+    workspace = data.get("workspace", {})
+    if "dependencies" in workspace:
+        tables.append(("workspace.dependencies", workspace["dependencies"]))
+    for registry, inner in data.get("patch", {}).items():
+        tables.append((f"patch.{registry}", inner))
+    return tables
+
+
+def check_manifest(manifest, crates, report):
+    """Holds one Cargo manifest to the set.
+
+    Args:
+        manifest: The manifest's path.
+        crates:   The set's crates, each with its version.
+        report:   Where what is wrong goes.
+    """
+    data = tomllib.loads(manifest.read_text())
+    name = data.get("package", {}).get("name")
+    if name in crates:
+        version = package_version(manifest, data)
+        if version != crates[name]:
+            report.wrong(
+                manifest, line_of(manifest, "version"), name,
+                f"{name} is {version} here and {crates[name]} in the "
+                f"release set: make them the same")
+    for where, table in dependency_tables(data):
+        for key, spec in table.items():
+            if isinstance(spec, str):
+                spec = {"version": spec}
+            dep = spec.get("package", key)
+            if dep not in crates or spec.get("workspace"):
+                continue
+            want = crates[dep]
+            line = line_of(manifest, key, where)
+            if "path" in spec:
+                target = (manifest.parent / spec["path"]).resolve()
+                if not target.is_relative_to(report.root):
+                    report.wrong(
+                        manifest, line, dep,
+                        f"[{where}] takes {dep} from {spec['path']}, a "
+                        f"checkout of another project: take it from "
+                        f"crates.io, as {dep} = \"={want}\"")
+                    continue
+            elif "version" not in spec:
+                report.wrong(
+                    manifest, line, dep,
+                    f"[{where}] takes {dep} from neither crates.io nor "
+                    f"this project: take it from crates.io, as "
+                    f"{dep} = \"={want}\"")
+                continue
+            if "version" in spec and \
+                    not cargo_meets(spec["version"], want):
+                report.wrong(
+                    manifest, line, dep,
+                    f"[{where}] asks for {dep} {spec['version']}, which "
+                    f"the release set's {want} does not meet: ask for "
+                    f"\"={want}\"")
+
+
+def check_lock(lock, crates, report):
+    """Holds one Cargo.lock to the set.
+
+    Args:
+        lock:   The lock file's path.
+        crates: The set's crates, each with its version.
+        report: Where what is wrong goes.
+    """
+    data = tomllib.loads(lock.read_text())
+    for package in data.get("package", []):
+        name = package.get("name")
+        if name in crates and package.get("version") != crates[name]:
+            report.wrong(
+                lock, line_of(lock, name), name,
+                f"locks {name} {package.get('version')}, where the "
+                f"release set has {crates[name]}: change what asks for it "
+                f"and run cargo update -p {name}")
+
+
+def check_pyproject(pyproject, python, report):
+    """Holds one pyproject.toml to the set.
+
+    Args:
+        pyproject: The file's path.
+        python:    The set's Python distributions, each with its version.
+        report:    Where what is wrong goes.
+    """
+    project = tomllib.loads(pyproject.read_text()).get("project", {})
+    name = project.get("name")
+    if name in python and project.get("version") != python[name]:
+        report.wrong(
+            pyproject, line_of(pyproject, "version"), name,
+            f"{name} is {project.get('version')} here and {python[name]} "
+            f"in the release set: make them the same")
+    requirements = list(project.get("dependencies", []))
+    for extra in project.get("optional-dependencies", {}).values():
+        requirements.extend(extra)
+    for requirement in requirements:
+        match = re.match(r"\s*([A-Za-z0-9_.-]+)\s*(?:\[[^\]]*\])?\s*([^;]*)",
+                         requirement)
+        dep = match.group(1).replace("_", "-").lower()
+        if dep in python and not python_meets(match.group(2), python[dep]):
+            report.wrong(
+                pyproject, line_of(pyproject, match.group(1)), dep,
+                f"asks for {requirement.strip()}, which the release set's "
+                f"{python[dep]} does not meet: ask for "
+                f"{dep} == {python[dep]}")
+
+
+def tracked(root):
+    """Lists the files git tracks in a project, its submodules' included,
+    that this reads.
+
+    Args:
+        root: The project's work tree.
+
+    Returns:
+        The Cargo manifests, the lock files and the pyproject.toml files.
+    """
+    out = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--recurse-submodules",
+         "--", "*Cargo.toml",
+         "Cargo.toml", "*Cargo.lock", "Cargo.lock", "*pyproject.toml",
+         "pyproject.toml"],
+        check=True, capture_output=True, text=True).stdout
+    return sorted({root / p for p in out.split("\0") if p})
+
+
+def run(root, release_set, excepted):
+    """Checks a project against a release set.
+
+    Args:
+        root:        The project's work tree.
+        release_set: The release set, read.
+        excepted:    The names given with --except, each with why.
+
+    Returns:
+        The report of what was found.
+    """
+    report = Report(root, excepted)
+    crates = release_set.get("crates", {})
+    python = release_set.get("python", {})
+    for path in tracked(root):
+        if not path.exists():
+            continue
+        if path.name == "Cargo.toml":
+            check_manifest(path, crates, report)
+        elif path.name == "Cargo.lock":
+            check_lock(path, crates, report)
+        else:
+            check_pyproject(path, python, report)
+    for name, why in excepted.items():
+        if name not in report.warned:
+            report.warnings.append(
+                f"--except {name}: nothing here needs it any more "
+                f"({why}): remove it")
+    return report
+
+
+def self_test():
+    """Checks the version arithmetic against cases worked by hand.
+
+    Returns:
+        0 if every case gives what it should, 1 otherwise.
+    """
+    cargo = [
+        ("0.7", "0.7.0", True), ("0.7", "0.8.0", False),
+        ("0.3.1", "0.7.0", False), ("=0.8.0", "0.8.0", True),
+        ("=0.7.0", "0.8.0", False), ("^1.2", "1.9.0", True),
+        ("^1.2", "2.0.0", False), ("~0.3", "0.3.9", True),
+        ("~0.3", "0.4.0", False), (">=0.1, <0.2", "0.1.5", True),
+        ("*", "9.9.9", True), ("0.0.3", "0.0.4", False),
+        ("1", "1.4.0", True), ("0.3.*", "0.3.2", True),
+    ]
+    python = [
+        ("~= 0.8.0", "0.8.3", True), ("~= 0.8.0", "0.9.0", False),
+        ("== 0.7.0", "0.7.0", True), (">=0.7,<0.8", "0.8.0", False),
+        ("", "1.0.0", True), ("==0.8.*", "0.8.2", True),
+    ]
+    bad = 0
+    for requirement, version, expected in cargo:
+        if cargo_meets(requirement, version) != expected:
+            print(f"cargo {requirement!r} {version}: not {expected}")
+            bad += 1
+    for specifier, version, expected in python:
+        if python_meets(specifier, version) != expected:
+            print(f"python {specifier!r} {version}: not {expected}")
+            bad += 1
+    return 1 if bad else 0
+
+
+def main():
+    """Runs the check the command line asks for.
+
+    Returns:
+        The exit status: 0 if nothing is wrong, 1 otherwise.
+    """
+    parser = argparse.ArgumentParser(
+        prog="release-set",
+        description="Hold a TCS project to the release set.")
+    parser.add_argument("project", nargs="?", default=".",
+                        help="the project's work tree")
+    parser.add_argument("--set", default=str(DEFAULT_SET),
+                        help="the release set, by default tcs-helpers'")
+    parser.add_argument("--except", dest="excepted", action="append",
+                        default=[], metavar="NAME=WHY",
+                        help="warn of NAME, saying WHY, rather than refuse")
+    parser.add_argument("--self-test", action="store_true",
+                        help="check the version arithmetic, and stop")
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+    excepted = {}
+    for item in args.excepted:
+        name, _, why = item.partition("=")
+        excepted[name] = why or "no reason given"
+    root = Path(subprocess.run(
+        ["git", "-C", args.project, "rev-parse", "--show-toplevel"],
+        check=True, capture_output=True, text=True).stdout.strip())
+    release_set = tomllib.loads(Path(args.set).read_text())
+    report = run(root, release_set, excepted)
+    for warning in report.warnings:
+        print(f"release-set: warning: {warning}", file=sys.stderr)
+    for error in report.errors:
+        print(f"release-set: {error}", file=sys.stderr)
+    name = release_set.get("set", {}).get("name", "?")
+    if report.errors:
+        print(f"release-set: {root.name} is not built from release set "
+              f"{name}: {len(report.errors)} to change", file=sys.stderr)
+        return 1
+    print(f"release-set: {root.name} is built from release set {name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

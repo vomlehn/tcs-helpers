@@ -248,6 +248,8 @@ id="toc-using-it-from-a-project">Using it from a project</a></li>
 categories</a></li>
 <li><a href="#operational-names" id="toc-operational-names">Operational
 names</a></li>
+<li><a href="#the-release-set" id="toc-the-release-set">The release
+set</a></li>
 <li><a href="#the-newest-stable-rust"
 id="toc-the-newest-stable-rust">The newest stable Rust</a></li>
 <li><a href="#third-party-notices"
@@ -571,12 +573,53 @@ when a commit changes a Cargo manifest or lock file, a
 <code>pyproject.toml</code>, Python or <code>categories.toml</code>, or
 adds a file, so that a dependency on a tool, or a directory in no
 category, is refused when it is committed.</p>
+<h1 id="the-release-set">The release set</h1>
+<p>The TCS deliverables are released as a set: every crate published on
+crates.io and every Python distribution, each at the version released
+with the others and tested with them. <code>release-set.toml</code>
+names the set and each version in it, and is the one statement of
+it.</p>
+<p>A project’s own pins only make it consistent with itself: tcspecial
+built and passed every test on tcslog 0.3.1 and tcsxtce 0.7.0 long after
+tcslog 0.7.0 and tcsxtce 0.8.0 were made, because nothing it ran asked
+whether those were the versions being released.
+<code>bin/release-set</code> asks. Every project runs it from
+<code>make release-set</code>, which its <code>make check</code>
+runs:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="va">$(</span><span class="ex">TCS_HELPERS</span><span class="va">)</span><span class="ex">/bin/release-set</span> <span class="dt">\</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">--except</span> <span class="st">&#39;tcsos=why, until it can go&#39;</span></span></code></pre></div>
+<p>It reads every Cargo manifest, <code>Cargo.lock</code> and
+<code>pyproject.toml</code> git tracks in the project, its submodules’
+too, and fails where:</p>
+<ol type="1">
+<li>a manifest whose package is in the set gives another version than
+the set’s, or a <code>pyproject.toml</code> whose distribution is;</li>
+<li>a dependency on a deliverable – normal, dev, build, for a target, in
+<code>[workspace.dependencies]</code> or in <code>[patch]</code> – asks
+for a version the set’s does not meet;</li>
+<li>a dependency on a deliverable is taken from a checkout of another
+project, by a path outside this one, rather than from crates.io (a path
+inside the project, to one of its own crates, is how a project builds
+itself);</li>
+<li>a <code>Cargo.lock</code> holds a deliverable at any version but the
+set’s;</li>
+<li>a Python dependency on a deliverable is not met by the set’s
+version.</li>
+</ol>
+<p>Each failure names the file and line, and what to change. A name
+given with <code>--except</code> is warned of instead, with why, every
+run, until it can go.</p>
+<p>To move the set, change <code>release-set.toml</code> first, then
+each project until <code>make release-set</code> passes in all of them;
+then run the full test pass on the set, and publish it. The pre-commit
+hook runs <code>make release-set</code> when a commit changes a Cargo
+manifest or lock file or a <code>pyproject.toml</code>.</p>
 <h1 id="the-newest-stable-rust">The newest stable Rust</h1>
 <p>Every TCS project builds with the newest stable Rust. Each says so in
 a <code>rust-toolchain.toml</code> at its top:</p>
-<div class="sourceCode" id="cb7"><pre
-class="sourceCode toml"><code class="sourceCode toml"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[toolchain]</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="dt">channel</span> <span class="op">=</span> <span class="st">&quot;stable&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode toml"><code class="sourceCode toml"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[toolchain]</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="dt">channel</span> <span class="op">=</span> <span class="st">&quot;stable&quot;</span></span></code></pre></div>
 <p>That names a channel, not a release, so it keeps a build on stable –
 not a nightly, not an old release some <code>rustup override</code>
 chose – without bringing stable up to date: a stable installed months
@@ -619,6 +662,14 @@ their texts following the list, each printed once. A crate that ships
 none gets the standard text of its licence from
 <code>packaging/licences</code> or <code>LICENSE-APACHE</code>, with its
 authors as the copyright holders.</p>
+<p>A package built in more than one workspace – a library in one, a
+Python extension module in another – names each of the others after
+<code>--also</code>, with its crates, and gets one file listing every
+crate once:</p>
+<pre class="make"><code>$(THIRD_PARTY_NOTICES) rust $(RT_DOCDIR)/THIRD-PARTY-NOTICES tcsxtce \
+    tcsxtce-c --also rust/tcsxtce-python</code></pre>
+<p>A crate of any of the workspaces is the package’s own and isn’t
+listed, even where another of them takes it as a path dependency.</p>
 <p>The standard library’s notices, the toolchain’s
 <code>COPYRIGHT-library.html</code>, quote the licence and notice files
 of every crate the library is built from: over two hundred and fifty,
@@ -641,9 +692,9 @@ one. <code>make portable-packages</code> builds the project’s packages
 on Ubuntu 22.04, whose glibc is 2.35, in a Podman container, so that
 they install on Ubuntu 22.04 and later, Debian 12 and a current
 Fedora:</p>
-<div class="sourceCode" id="cb10"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> portable-packages             <span class="co"># build/packages, as make packages</span></span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
+<div class="sourceCode" id="cb12"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> portable-packages             <span class="co"># build/packages, as make packages</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
 <p>The image, <code>tcs-portable-build</code>, is built from
 <code>packaging/portable/Containerfile</code> the first time;
 <code>PORTABLE_REBUILD=1</code> builds it again, with the newest Rust
@@ -657,11 +708,11 @@ rather than zstd, which older ones do not.</p>
 <h1 id="publishing-a-release">Publishing a release</h1>
 <p><code>make publish-release</code> builds the project’s packages and
 publishes them as a GitHub release, with <code>gh</code>:</p>
-<div class="sourceCode" id="cb11"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag v1.2.0 <span class="kw">&amp;&amp;</span> <span class="fu">git</span> push origin v1.2.0</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_NOTES=notes.md</span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md <span class="dt">\</span></span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    RELEASE_FLAGS=--prerelease</span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag v1.2.0 <span class="kw">&amp;&amp;</span> <span class="fu">git</span> push origin v1.2.0</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_NOTES=notes.md</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md <span class="dt">\</span></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    RELEASE_FLAGS=--prerelease</span></code></pre></div>
 <p>The notes are the project’s, written for the release. After them come
 the attributions the project names in <code>RELEASE_ATTRIBUTION</code>,
 each from <code>packaging/attribution/&lt;name&gt;.md</code>: a licence
@@ -782,11 +833,11 @@ the one it installs</td>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb13"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install DRY_RUN=1                      <span class="co"># see what it would do</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install                                <span class="co"># do it</span></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="va">PACKAGE_FORMAT</span><span class="op">=</span>rpm <span class="fu">make</span> install DRY_RUN=1   <span class="co"># the RPM, on any system</span></span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install DRY_RUN=1                      <span class="co"># see what it would do</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install                                <span class="co"># do it</span></span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="va">PACKAGE_FORMAT</span><span class="op">=</span>rpm <span class="fu">make</span> install DRY_RUN=1   <span class="co"># the RPM, on any system</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>On a system it does not know, <code>make install</code> stops, naming
 the <code>ID</code> and <code>ID_LIKE</code> it read and saying to give
 <code>PACKAGE_FORMAT</code> and, if need be, <code>INSTALLER</code>. If
@@ -807,9 +858,9 @@ and which a developer can use to install without a package.
 given either.</p>
 <h1 id="keeping-it-up-to-date">Keeping it up to date</h1>
 <p>Pull it as you would any other repository:</p>
-<div class="sourceCode" id="cb14"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> pull</span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> pull</span></code></pre></div>
 <p>The projects use whatever the checkout holds, so a change here
 reaches them at their next build. A project that needs a newer version
 than the checkout’s says so and stops, naming the version it needs.</p>
@@ -820,8 +871,8 @@ the version it requires.</p>
 <h1 id="uninstalling">Uninstalling</h1>
 <p>Since nothing is installed, removing tcs-helpers is removing its
 checkout:</p>
-<div class="sourceCode" id="cb15"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
 <p>The projects then cannot build their packages until it is cloned
 again; everything else they do – building, testing, their own
 documentation – does not use it.</p>
@@ -830,9 +881,9 @@ documentation – does not use it.</p>
 in <code>~/bin</code> and an empty <code>~/lib/tcs-helpers</code>. On a
 machine where that was done, remove them before removing the
 checkout:</p>
-<div class="sourceCode" id="cb16"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>That removes <code>~/bin/tcs-helpers</code> and
 <code>~/lib/tcs-helpers</code>, or the same under the
 <code>PREFIX</code>, <code>BINDIR</code> and <code>DATADIR</code> that
@@ -846,12 +897,13 @@ been run here.</p>
 <h1 id="checking">Checking</h1>
 <p><code>make check</code> runs
 <code>bin/operational-names --self-test</code>, which holds the rule to
-names it must judge rightly, and
-<code>bin/rust-current --self-test</code>, which holds its reading of
-<code>rustup check</code> to what rustup writes, compiles
-<code>third-party-notices.py</code>, runs shellcheck on every script,
-<code>links.sh.in</code> with its placeholders filled in, and
-<code>packaging/test-install-packages.sh</code>, which runs
+names it must judge rightly, <code>bin/release-set --self-test</code>,
+which holds its reading of Cargo’s and Python’s version requirements to
+cases worked by hand, and <code>bin/rust-current --self-test</code>,
+which holds its reading of <code>rustup check</code> to what rustup
+writes, compiles <code>third-party-notices.py</code>, runs shellcheck on
+every script, <code>links.sh.in</code> with its placeholders filled in,
+and <code>packaging/test-install-packages.sh</code>, which runs
 <code>install-packages.sh</code> against os-release files and stand-in
 installers of its own and checks the command it would have run on each
 system. <code>install-packages.sh</code> reads the os-release file

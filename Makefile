@@ -5,8 +5,10 @@
 #   make hooks       have git run githooks/pre-commit here, which keeps
 #                    index.html up to date in each commit
 #   make check       shellcheck every script, compile
-#                    third-party-notices.py, and test
-#                    install-packages.sh's choice of installer
+#                    third-party-notices.py, test
+#                    install-packages.sh's choice of installer, and
+#                    self-test operational-names, release-set and
+#                    rust-current
 #   make uninstall   remove what make install put in ~/bin and ~/lib in
 #                    version 0.1.0, which installed it
 #
@@ -58,6 +60,8 @@ check:
 	@echo "shellcheck found nothing"
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
+	python3 -I bin/release-set --self-test
+	@echo "release-set reads every version requirement it is tested with rightly"
 	python3 -I bin/rust-current --self-test
 	@echo "rust-current reads rustup rightly"
 	$(MAKE) --no-print-directory operational-names

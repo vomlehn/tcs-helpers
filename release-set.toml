@@ -1,0 +1,43 @@
+# The release set: every TCS deliverable, at the version that is released
+# with the others and has been tested with them. bin/release-set holds each
+# TCS project to it: a deliverable's own manifest gives the version here,
+# and whatever depends on a deliverable is built with the version here and
+# no other. Change a version here first, then the projects, until
+# `make release-set` passes in every one; see README.md's "The release
+# set".
+
+[set]
+# The set's own name, which its tag and its release notes carry.
+name = "2026.12"
+
+# The crates, by their names on crates.io.
+[crates]
+# tcslog
+tcslog = "0.7.0"
+# tcslog-tools
+tcslog-tools = "0.3.1"
+# tcs-xtce
+tcsxtce = "0.8.0"
+tcsxtce-parse = "0.8.0"
+tcs-xtce-format = "0.8.0"
+tcs-xtce = "0.8.0"
+tcsccsds = "0.3.1"
+# tcscrc
+tcscrc = "0.1.0"
+# tcspecial
+tcsos = "0.1.0"
+tcsprotocol = "0.1.0"
+tcsverify = "0.1.0"
+tcsmoc = "0.1.0"
+tcsapp = "0.1.0"
+tcs-diagram = "0.1.0"
+tcspecial = "0.1.0"
+
+# The Python distributions, by their names in pyproject.toml.
+[python]
+tcslog = "0.7.0"
+tcsxtce = "0.8.0"
+tcsxtce-parse = "0.8.0"
+tcsccsds = "0.3.1"
+tcscrc = "0.1.0"
+tcspecial-moc = "0.3.1"

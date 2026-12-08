@@ -21,4 +21,14 @@ if { git diff --cached --name-only --diff-filter=ACMR | grep -qE "$names" ||
 	make --no-print-directory -s operational-names
 fi
 
+# Then the release set: where the commit changes a Cargo manifest or lock
+# file or a pyproject.toml, and the project's Makefile has a release-set
+# target, that target is run, and the commit is refused if anything would
+# be built from a deliverable at another version than the release set's.
+sets='(^|/)(Cargo\.(toml|lock)|pyproject\.toml)$'
+if git diff --cached --name-only --diff-filter=ACMR | grep -qE "$sets" &&
+   make -n release-set > /dev/null 2>&1; then
+	make --no-print-directory -s release-set
+fi
+
 exec "$(dirname "$0")/../bin/html-pages" stage

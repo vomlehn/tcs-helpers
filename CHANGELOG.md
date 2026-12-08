@@ -9,6 +9,17 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.15.0] - 2026-12-08
+
+### Added
+
+- `release-set.toml`, the release set: every TCS deliverable at the
+  version released with the others, and `bin/release-set`, which holds a
+  project to it. A project runs it from `make release-set`, which its
+  `make check` runs and the pre-commit hook runs when a commit changes a
+  Cargo manifest or lock file or a `pyproject.toml`. See README.md's "The
+  release set".
+
 ## [0.14.0] - 2026-12-03
 
 ### Added
