@@ -280,6 +280,21 @@ the set at another version than the set's, saying which. A git worktree
 is not taken for its checkout. A project gives it as `make whole-set`,
 which its `make test-all` runs.
 
+### Naming and tagging the set
+
+A set is named for the day it is released: the four-digit year, the
+two-digit month and the two-digit day, with dots between,
+`2026.12.08`. A second set the same day adds a dot and a two-digit
+sequence number, `2026.12.08.01`. The name is `release-set.toml`'s
+`[set] name`, which `bin/release-set` refuses in any other form, and the
+set is tagged with it, with no prefix, here in tcs-helpers, on the
+commit that gives it, once every crate in it is published:
+
+```sh
+git tag -a 2026.12.08 -m "Release set 2026.12.08"
+git push origin 2026.12.08
+```
+
 ### Moving the set
 
 To move the set, change `release-set.toml` first, then each project until

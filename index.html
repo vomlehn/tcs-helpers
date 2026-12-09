@@ -254,6 +254,8 @@ set</a>
 <li><a href="#testing-the-set-before-it-is-published"
 id="toc-testing-the-set-before-it-is-published">Testing the set before
 it is published</a></li>
+<li><a href="#naming-and-tagging-the-set"
+id="toc-naming-and-tagging-the-set">Naming and tagging the set</a></li>
 <li><a href="#moving-the-set" id="toc-moving-the-set">Moving the
 set</a></li>
 </ul></li>
@@ -640,6 +642,17 @@ checkout holds a crate of the set at another version than the set’s,
 saying which. A git worktree is not taken for its checkout. A project
 gives it as <code>make whole-set</code>, which its
 <code>make test-all</code> runs.</p>
+<h2 id="naming-and-tagging-the-set">Naming and tagging the set</h2>
+<p>A set is named for the day it is released: the four-digit year, the
+two-digit month and the two-digit day, with dots between,
+<code>2026.12.08</code>. A second set the same day adds a dot and a
+two-digit sequence number, <code>2026.12.08.01</code>. The name is
+<code>release-set.toml</code>’s <code>[set] name</code>, which
+<code>bin/release-set</code> refuses in any other form, and the set is
+tagged with it, with no prefix, here in tcs-helpers, on the commit that
+gives it, once every crate in it is published:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag <span class="at">-a</span> 2026.12.08 <span class="at">-m</span> <span class="st">&quot;Release set 2026.12.08&quot;</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> push origin 2026.12.08</span></code></pre></div>
 <h2 id="moving-the-set">Moving the set</h2>
 <p>To move the set, change <code>release-set.toml</code> first, then
 each project until <code>make release-set</code> passes in all of them;
@@ -650,9 +663,9 @@ manifest or lock file or a <code>pyproject.toml</code>.</p>
 <h1 id="the-newest-stable-rust">The newest stable Rust</h1>
 <p>Every TCS project builds with the newest stable Rust. Each says so in
 a <code>rust-toolchain.toml</code> at its top:</p>
-<div class="sourceCode" id="cb9"><pre
-class="sourceCode toml"><code class="sourceCode toml"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[toolchain]</span></span>
-<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="dt">channel</span> <span class="op">=</span> <span class="st">&quot;stable&quot;</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode toml"><code class="sourceCode toml"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="kw">[toolchain]</span></span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="dt">channel</span> <span class="op">=</span> <span class="st">&quot;stable&quot;</span></span></code></pre></div>
 <p>That names a channel, not a release, so it keeps a build on stable –
 not a nightly, not an old release some <code>rustup override</code>
 chose – without bringing stable up to date: a stable installed months
@@ -725,9 +738,9 @@ one. <code>make portable-packages</code> builds the project’s packages
 on Ubuntu 22.04, whose glibc is 2.35, in a Podman container, so that
 they install on Ubuntu 22.04 and later, Debian 12 and a current
 Fedora:</p>
-<div class="sourceCode" id="cb13"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> portable-packages             <span class="co"># build/packages, as make packages</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> portable-packages             <span class="co"># build/packages, as make packages</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
 <p>The image, <code>tcs-portable-build</code>, is built from
 <code>packaging/portable/Containerfile</code> the first time;
 <code>PORTABLE_REBUILD=1</code> builds it again, with the newest Rust
@@ -741,11 +754,11 @@ rather than zstd, which older ones do not.</p>
 <h1 id="publishing-a-release">Publishing a release</h1>
 <p><code>make publish-release</code> builds the project’s packages and
 publishes them as a GitHub release, with <code>gh</code>:</p>
-<div class="sourceCode" id="cb14"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag v1.2.0 <span class="kw">&amp;&amp;</span> <span class="fu">git</span> push origin v1.2.0</span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_NOTES=notes.md</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md <span class="dt">\</span></span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>    RELEASE_FLAGS=--prerelease</span></code></pre></div>
+<div class="sourceCode" id="cb15"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> tag v1.2.0 <span class="kw">&amp;&amp;</span> <span class="fu">git</span> push origin v1.2.0</span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_NOTES=notes.md</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md <span class="dt">\</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>    RELEASE_FLAGS=--prerelease</span></code></pre></div>
 <p>The notes are the project’s, written for the release. After them come
 the attributions the project names in <code>RELEASE_ATTRIBUTION</code>,
 each from <code>packaging/attribution/&lt;name&gt;.md</code>: a licence
@@ -866,11 +879,11 @@ the one it installs</td>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb16"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install DRY_RUN=1                      <span class="co"># see what it would do</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install                                <span class="co"># do it</span></span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="va">PACKAGE_FORMAT</span><span class="op">=</span>rpm <span class="fu">make</span> install DRY_RUN=1   <span class="co"># the RPM, on any system</span></span>
-<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install DRY_RUN=1                      <span class="co"># see what it would do</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> install                                <span class="co"># do it</span></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="va">PACKAGE_FORMAT</span><span class="op">=</span>rpm <span class="fu">make</span> install DRY_RUN=1   <span class="co"># the RPM, on any system</span></span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>On a system it does not know, <code>make install</code> stops, naming
 the <code>ID</code> and <code>ID_LIKE</code> it read and saying to give
 <code>PACKAGE_FORMAT</code> and, if need be, <code>INSTALLER</code>. If
@@ -891,9 +904,9 @@ and which a developer can use to install without a package.
 given either.</p>
 <h1 id="keeping-it-up-to-date">Keeping it up to date</h1>
 <p>Pull it as you would any other repository:</p>
-<div class="sourceCode" id="cb17"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> pull</span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> pull</span></code></pre></div>
 <p>The projects use whatever the checkout holds, so a change here
 reaches them at their next build. A project that needs a newer version
 than the checkout’s says so and stops, naming the version it needs.</p>
@@ -904,8 +917,8 @@ the version it requires.</p>
 <h1 id="uninstalling">Uninstalling</h1>
 <p>Since nothing is installed, removing tcs-helpers is removing its
 checkout:</p>
-<div class="sourceCode" id="cb18"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
 <p>The projects then cannot build their packages until it is cloned
 again; everything else they do – building, testing, their own
 documentation – does not use it.</p>
@@ -914,9 +927,9 @@ documentation – does not use it.</p>
 in <code>~/bin</code> and an empty <code>~/lib/tcs-helpers</code>. On a
 machine where that was done, remove them before removing the
 checkout:</p>
-<div class="sourceCode" id="cb19"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>That removes <code>~/bin/tcs-helpers</code> and
 <code>~/lib/tcs-helpers</code>, or the same under the
 <code>PREFIX</code>, <code>BINDIR</code> and <code>DATADIR</code> that

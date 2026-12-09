@@ -9,6 +9,16 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.17.1] - 2026-12-08
+
+### Changed
+
+- A release set is named, and tagged, for the day it is released:
+  `YYYY.MM.DD`, with `.NN` for a second set the same day.
+  `release-set.toml` names this one `2026.12.08`, and `bin/release-set`
+  refuses a name in any other form. See README.md's "Naming and tagging
+  the set".
+
 ## [0.17.0] - 2026-12-08
 
 ### Added

@@ -55,6 +55,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULT_SET = HERE.parent / "release-set.toml"
 
+# A set's name, which is its tag: the day it is released, YYYY.MM.DD, and
+# for a second set that day a sequence number, .NN.
+SET_NAME = re.compile(r"\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])"
+                      r"(\.\d{2})?")
+
 # The tables of a Cargo manifest that name dependencies.
 DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 
@@ -568,7 +573,8 @@ def whole_set(root, home, command):
 
 
 def self_test():
-    """Checks the version arithmetic against cases worked by hand.
+    """Checks the version arithmetic and the set's names against cases
+    worked by hand.
 
     Returns:
         0 if every case gives what it should, 1 otherwise.
@@ -587,7 +593,16 @@ def self_test():
         ("== 0.7.0", "0.7.0", True), (">=0.7,<0.8", "0.8.0", False),
         ("", "1.0.0", True), ("==0.8.*", "0.8.2", True),
     ]
+    names = [
+        ("2026.12.08", True), ("2026.12.08.01", True), ("2026.12", False),
+        ("2026.13.01", False), ("2026.12.8", False), ("v2026.12.08", False),
+        ("2026.12.08.1", False), ("set-2026.12.08", False),
+    ]
     bad = 0
+    for name, expected in names:
+        if bool(SET_NAME.fullmatch(name)) != expected:
+            print(f"set name {name!r}: not {expected}")
+            bad += 1
     for requirement, version, expected in cargo:
         if cargo_meets(requirement, version) != expected:
             print(f"cargo {requirement!r} {version}: not {expected}")
@@ -639,6 +654,13 @@ def main():
         ["git", "-C", args.project, "rev-parse", "--show-toplevel"],
         check=True, capture_output=True, text=True).stdout.strip())
     release_set = tomllib.loads(Path(args.set).read_text())
+    name = release_set.get("set", {}).get("name", "")
+    if not SET_NAME.fullmatch(name):
+        print(f"release-set: {args.set}: the set is named {name!r}: name "
+              f"it for the day it is released, as its tag is, "
+              f"YYYY.MM.DD, with .NN after it for a second set that day",
+              file=sys.stderr)
+        return 1
     if args.cargo_home:
         home = Path(args.cargo_home).resolve()
         status = cargo_home(root, release_set.get("crates", {}), home)
@@ -650,7 +672,6 @@ def main():
         print(f"release-set: warning: {warning}", file=sys.stderr)
     for error in report.errors:
         print(f"release-set: {error}", file=sys.stderr)
-    name = release_set.get("set", {}).get("name", "?")
     if report.errors:
         print(f"release-set: {root.name} is not built from release set "
               f"{name}: {len(report.errors)} to change", file=sys.stderr)
