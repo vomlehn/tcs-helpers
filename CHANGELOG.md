@@ -9,6 +9,15 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.17.3] - 2026-12-08
+
+### Changed
+
+- The Python distributions are out of the release set, none being on
+  PyPI until the Rust and C/C++ code under them is settled. They come
+  back as `release-set.toml`'s `[python]` table when they are to be
+  published.
+
 ## [0.17.2] - 2026-12-08
 
 ### Changed

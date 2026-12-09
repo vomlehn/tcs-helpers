@@ -220,7 +220,10 @@ directory in no category, is refused when it is committed.
 The TCS deliverables are released as a set: every crate published on
 crates.io and every Python distribution, each at the version released
 with the others and tested with them. `release-set.toml` names the set
-and each version in it, and is the one statement of it.
+and each version in it, and is the one statement of it. The Python
+distributions are out of the set for now, none being on PyPI until the
+Rust and C/C++ code under them is settled; they come back, as its
+`[python]` table, when they are to be published.
 
 A project's own pins only make it consistent with itself: tcspecial built
 and passed every test on tcslog 0.3.1 and tcsxtce 0.7.0 long after tcslog

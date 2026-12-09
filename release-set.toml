@@ -35,11 +35,8 @@ tcsapp = "0.1.0"
 tcs-diagram = "0.1.0"
 tcspecial = "0.1.0"
 
-# The Python distributions, by their names in pyproject.toml.
-[python]
-tcslog = "0.7.0"
-tcsxtce = "0.8.1"
-tcsxtce-parse = "0.8.1"
-tcsccsds = "0.3.1"
-tcscrc = "0.1.0"
-tcspecial-moc = "0.3.1"
+# The Python distributions are out of the set: none is on PyPI, and none
+# is to be until the Rust and C/C++ code under them is settled. When they
+# are to be published, they come back here first, as a [python] table of
+# each distribution's name in pyproject.toml and its version, which
+# bin/release-set then holds every pyproject.toml to.
