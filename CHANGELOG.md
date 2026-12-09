@@ -9,6 +9,18 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.17.4] - 2026-12-08
+
+### Fixed
+
+- The portable build has rustfmt and maturin, without which tcs-xtce's
+  packages could not be built: its generator formats the code it writes,
+  which rustup's minimal profile leaves rustfmt out of, and its packages
+  install the wheels maturin builds.
+- The portable build's image is built again whenever its Containerfile
+  changes, rather than only when asked with `PORTABLE_REBUILD=1`, so that
+  a change to it reaches every build.
+
 ## [0.17.3] - 2026-12-08
 
 ### Changed

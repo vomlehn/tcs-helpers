@@ -28,12 +28,17 @@ RUN apt-get update \
 # projects' Python packages are described with, and pip, given it, makes a
 # package named UNKNOWN; tcs-xtce's asks for 77 or later. Newer ones, from
 # PyPI, are installed under /usr/local for the build alone: what is built
-# still runs on the system's Python.
-RUN python3 -m pip install --no-cache-dir --upgrade pip 'setuptools>=77'
+# still runs on the system's Python. maturin builds tcs-xtce's wheels,
+# which its packages install; Ubuntu 22.04 has none.
+RUN python3 -m pip install --no-cache-dir --upgrade pip 'setuptools>=77' \
+	'maturin>=1,<2'
 
 ENV RUSTUP_HOME=/opt/rustup \
 	PATH=/opt/cargo/bin:$PATH
+# rustfmt, which the minimal profile leaves out, formats what tcs-xtce's
+# generator writes, and a build generates code before it compiles it.
 RUN curl -fsSL https://sh.rustup.rs \
 	| CARGO_HOME=/opt/cargo sh -s -- -y --no-modify-path \
 		--profile minimal --default-toolchain stable \
+		--component rustfmt \
  && chmod -R a+rX /opt/rustup /opt/cargo

@@ -744,13 +744,16 @@ Fedora:</p>
 class="sourceCode sh"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> portable-packages             <span class="co"># build/packages, as make packages</span></span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
 <p>The image, <code>tcs-portable-build</code>, is built from
-<code>packaging/portable/Containerfile</code> the first time;
-<code>PORTABLE_REBUILD=1</code> builds it again, with the newest Rust
-and Ubuntu’s updates. The directory holding the project, and so the
-checkouts beside it, is mounted at the same path, and the build runs as
-whoever runs it. Cargo builds into <code>target/portable</code>, apart
-from the host’s <code>target</code>, and keeps its downloads between
-builds in the volume <code>tcs-portable-cargo</code>. The
+<code>packaging/portable/Containerfile</code> the first time, and again
+whenever the Containerfile changes, the image being labelled with its
+checksum; <code>PORTABLE_REBUILD=1</code> builds it again too, with the
+newest Rust and Ubuntu’s updates. It has rustfmt, which tcs-xtce’s
+generator formats its code with, and maturin, which builds the wheels
+tcs-xtce’s packages install. The directory holding the project, and so
+the checkouts beside it, is mounted at the same path, and the build runs
+as whoever runs it. Cargo builds into <code>target/portable</code>,
+apart from the host’s <code>target</code>, and keeps its downloads
+between builds in the volume <code>tcs-portable-cargo</code>. The
 <code>.deb</code> files are compressed with xz, which every dpkg reads,
 rather than zstd, which older ones do not.</p>
 <h1 id="publishing-a-release">Publishing a release</h1>

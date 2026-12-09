@@ -406,8 +406,11 @@ PORTABLE_REBUILD=1 make portable-packages   # the image made again
 ```
 
 The image, `tcs-portable-build`, is built from `packaging/portable/Containerfile`
-the first time; `PORTABLE_REBUILD=1` builds it again, with the newest
-Rust and Ubuntu's updates. The directory holding the project, and so the
+the first time, and again whenever the Containerfile changes, the image
+being labelled with its checksum; `PORTABLE_REBUILD=1` builds it again
+too, with the newest Rust and Ubuntu's updates. It has rustfmt, which
+tcs-xtce's generator formats its code with, and maturin, which builds the
+wheels tcs-xtce's packages install. The directory holding the project, and so the
 checkouts beside it, is mounted at the same path, and the build runs as
 whoever runs it. Cargo builds into `target/portable`, apart from the
 host's `target`, and keeps its downloads between builds in the volume

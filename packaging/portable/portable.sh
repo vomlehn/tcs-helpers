@@ -9,8 +9,9 @@
 # by packaging.mk's portable-packages target. <project> is the project's
 # checkout, and each TARGET a make target to run there, packages when none
 # is given. The image, tcs-portable-build, is built from the Containerfile
-# beside this the first time, and again with PORTABLE_REBUILD=1, which a
-# new Rust or a new build dependency needs.
+# beside this the first time, again whenever the Containerfile changes --
+# the image is labelled with its checksum -- and again with
+# PORTABLE_REBUILD=1, which a new Rust release needs.
 #
 # The directory that holds the project holds the checkouts beside it that
 # it is built with, tcs-helpers among them, so that directory is mounted
@@ -55,10 +56,16 @@ command -v "$podman" > /dev/null 2>&1 ||
 	     "podman, or sudo dnf install podman) and run this again"
 [ -f "$project/Makefile" ] || fail "$project has no Makefile"
 
-if [ "${PORTABLE_REBUILD:-0}" = 1 ] ||
-	! "$podman" image exists "$image"; then
+# The Containerfile's checksum, which the image is labelled with, so that
+# an image built from an older Containerfile is built again rather than
+# used as though it had what the new one adds.
+recipe=$(sha256sum "$here/Containerfile" | cut -d' ' -f1)
+built=$("$podman" image inspect --format \
+	'{{index .Labels "tcs.containerfile"}}' "$image" 2> /dev/null || true)
+if [ "${PORTABLE_REBUILD:-0}" = 1 ] || [ "$built" != "$recipe" ]; then
 	echo "portable.sh: building the image $image"
-	"$podman" build --pull=newer -t "$image" "$here"
+	"$podman" build --pull=newer --label "tcs.containerfile=$recipe" \
+		-t "$image" "$here"
 fi
 
 workspace=$(dirname "$project")
