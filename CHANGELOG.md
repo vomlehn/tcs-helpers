@@ -16,7 +16,8 @@ needs, which `tcs-helpers --require` checks.
 - The Python distributions are out of the release set, none being on
   PyPI until the Rust and C/C++ code under them is settled. They come
   back as `release-set.toml`'s `[python]` table when they are to be
-  published.
+  published. The set without them is `2026.12.08-01`: its crates are
+  2026.12.08's, which named the Python distributions too.
 
 ## [0.17.2] - 2026-12-08
 
