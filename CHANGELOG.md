@@ -9,6 +9,21 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.17.0] - 2026-12-08
+
+### Added
+
+- `release-set --cargo-home DIR -- COMMAND...` runs the command with
+  that cargo home and puts every lock file git tracks back as it was
+  afterwards, however the command ends.
+
+### Fixed
+
+- A build with the cargo home `--cargo-home` writes rewrote the
+  project's `Cargo.lock` to take the set's crates from the checkouts,
+  which is how tcswebasm came to commit one so. Build through the
+  command form above, which keeps the locks.
+
 ## [0.16.0] - 2026-12-08
 
 ### Added

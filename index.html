@@ -624,8 +624,14 @@ when the version it took can never be used again.
 <code>release-set --cargo-home DIR</code> writes a cargo home, in DIR,
 in which every crate of the set that a checkout beside the project holds
 is patched to that checkout:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="va">$(</span><span class="ex">TCS_HELPERS</span><span class="va">)</span><span class="ex">/bin/release-set</span> <span class="at">--cargo-home</span> target/whole-set</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="va">CARGO_HOME</span><span class="op">=</span><span class="va">$(</span><span class="ex">CURDIR</span><span class="va">)</span>/target/whole-set <span class="ex">cargo</span> test <span class="at">--workspace</span></span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="va">$(</span><span class="ex">TCS_HELPERS</span><span class="va">)</span><span class="ex">/bin/release-set</span> <span class="at">--cargo-home</span> target/whole-set <span class="dt">\</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">--</span> cargo test <span class="at">--workspace</span></span></code></pre></div>
+<p>The command after <code>--</code> runs from the project’s top with
+that cargo home, and every <code>Cargo.lock</code> git tracks is put
+back as it was afterwards, however the command ends: a build with crates
+patched to checkouts rewrites the lock to take them from there, and a
+lock committed so builds from nothing anyone else has. Run builds
+through it, not with <code>CARGO_HOME</code> set by hand.</p>
 <p>It is a cargo home rather than a <code>--config</code> file so that
 the builds the tests start themselves read it too. The registry and git
 checkouts are linked to the user’s own, so nothing is fetched again, and

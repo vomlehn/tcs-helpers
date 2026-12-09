@@ -261,9 +261,16 @@ writes a cargo home, in DIR, in which every crate of the set that a
 checkout beside the project holds is patched to that checkout:
 
 ```sh
-$(TCS_HELPERS)/bin/release-set --cargo-home target/whole-set
-CARGO_HOME=$(CURDIR)/target/whole-set cargo test --workspace
+$(TCS_HELPERS)/bin/release-set --cargo-home target/whole-set \
+	-- cargo test --workspace
 ```
+
+The command after `--` runs from the project's top with that cargo home,
+and every `Cargo.lock` git tracks is put back as it was afterwards,
+however the command ends: a build with crates patched to checkouts
+rewrites the lock to take them from there, and a lock committed so builds
+from nothing anyone else has. Run builds through it, not with
+`CARGO_HOME` set by hand.
 
 It is a cargo home rather than a `--config` file so that the builds the
 tests start themselves read it too. The registry and git checkouts are

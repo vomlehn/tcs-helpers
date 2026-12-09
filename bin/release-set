@@ -27,13 +27,17 @@ than refused, until it can go.
 usage: release-set [--set RELEASE_SET_TOML] [--except NAME=WHY]...
                    [PROJECT]
        release-set [--set RELEASE_SET_TOML] --cargo-home DIR [PROJECT]
+                   [-- COMMAND...]
        release-set --self-test
 
 --cargo-home writes, in DIR, a cargo home that builds the project from the
 checkouts beside it instead: every crate of the set that one of them
 holds, patched to that checkout, which must be at the set's version. With
 CARGO_HOME=DIR a build tries the whole set as it stands in the checkouts,
-before any of it is published.
+before any of it is published. Given a COMMAND after --, it runs it so,
+from PROJECT, and puts every lock file git tracks back as it was
+afterwards: a build so patched rewrites them to take the crates from the
+checkouts, which nobody else has.
 
 PROJECT is the project's work tree, by default the one the current
 directory is in. Exits 0 if nothing is wrong, warnings or not, and 1
@@ -530,8 +534,37 @@ def cargo_home(root, crates, home):
         lines.append(f'{name} = {{ path = "{path}" }}')
     (home / "config.toml").write_text("\n".join(lines).lstrip() + "\n")
     print(f"release-set: {home} builds {root.name} from the checkouts of "
-          f"{len(found)} crates of the release set beside it")
+          f"{len(found)} crates of the release set beside it", flush=True)
     return 0
+
+
+def whole_set(root, home, command):
+    """Runs a command with a cargo home --cargo-home wrote, keeping the
+    project's lock files as they were.
+
+    A build with crates patched to checkouts rewrites a Cargo.lock to take
+    them from there, and a lock committed so would build from nothing a
+    user has. Every lock file git tracks is read first and written back
+    afterwards, however the command ends.
+
+    Args:
+        root:    The project's work tree.
+        home:    The cargo home.
+        command: The command and its arguments.
+
+    Returns:
+        The command's exit status.
+    """
+    locks = {path: path.read_bytes() for path in tracked(root)
+             if path.name == "Cargo.lock" and path.exists()}
+    try:
+        return subprocess.run(
+            command, cwd=root, env=dict(os.environ, CARGO_HOME=str(home)),
+            check=False).returncode
+    finally:
+        for path, kept in locks.items():
+            if path.read_bytes() != kept:
+                path.write_bytes(kept)
 
 
 def self_test():
@@ -586,8 +619,16 @@ def main():
                         help="check the version arithmetic, and stop")
     parser.add_argument("--cargo-home", metavar="DIR",
                         help="write a cargo home in DIR that builds the "
-                        "project from the checkouts beside it, and stop")
-    args = parser.parse_args()
+                        "project from the checkouts beside it, and stop, "
+                        "or run COMMAND with it")
+    # What follows -- is the command, taken off before argparse sees it,
+    # which would otherwise take its first word for PROJECT.
+    argv = sys.argv[1:]
+    command = argv[argv.index("--") + 1:] if "--" in argv else []
+    args = parser.parse_args(argv[:argv.index("--")] if "--" in argv
+                             else argv)
+    if command and not args.cargo_home:
+        parser.error("a command is run only with --cargo-home")
     if args.self_test:
         return self_test()
     excepted = {}
@@ -599,8 +640,11 @@ def main():
         check=True, capture_output=True, text=True).stdout.strip())
     release_set = tomllib.loads(Path(args.set).read_text())
     if args.cargo_home:
-        return cargo_home(root, release_set.get("crates", {}),
-                          Path(args.cargo_home).resolve())
+        home = Path(args.cargo_home).resolve()
+        status = cargo_home(root, release_set.get("crates", {}), home)
+        if status or not command:
+            return status
+        return whole_set(root, home, command)
     report = run(root, release_set, excepted)
     for warning in report.warnings:
         print(f"release-set: warning: {warning}", file=sys.stderr)
