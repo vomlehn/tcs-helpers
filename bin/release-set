@@ -56,9 +56,9 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_SET = HERE.parent / "release-set.toml"
 
 # A set's name, which is its tag: the day it is released, YYYY.MM.DD, and
-# for a second set that day a sequence number, .NN.
+# for a second set that day a sequence number after a hyphen, -NN.
 SET_NAME = re.compile(r"\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12]\d|3[01])"
-                      r"(\.\d{2})?")
+                      r"(-\d{2})?")
 
 # The tables of a Cargo manifest that name dependencies.
 DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
@@ -594,9 +594,10 @@ def self_test():
         ("", "1.0.0", True), ("==0.8.*", "0.8.2", True),
     ]
     names = [
-        ("2026.12.08", True), ("2026.12.08.01", True), ("2026.12", False),
+        ("2026.12.08", True), ("2026.12.08-01", True), ("2026.12", False),
+        ("2026.12.08.01", False),
         ("2026.13.01", False), ("2026.12.8", False), ("v2026.12.08", False),
-        ("2026.12.08.1", False), ("set-2026.12.08", False),
+        ("2026.12.08-1", False), ("set-2026.12.08", False),
     ]
     bad = 0
     for name, expected in names:
@@ -658,7 +659,7 @@ def main():
     if not SET_NAME.fullmatch(name):
         print(f"release-set: {args.set}: the set is named {name!r}: name "
               f"it for the day it is released, as its tag is, "
-              f"YYYY.MM.DD, with .NN after it for a second set that day",
+              f"YYYY.MM.DD, with -NN after it for a second set that day",
               file=sys.stderr)
         return 1
     if args.cargo_home:

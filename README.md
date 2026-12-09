@@ -284,8 +284,8 @@ which its `make test-all` runs.
 
 A set is named for the day it is released: the four-digit year, the
 two-digit month and the two-digit day, with dots between,
-`2026.12.08`. A second set the same day adds a dot and a two-digit
-sequence number, `2026.12.08.01`. The name is `release-set.toml`'s
+`2026.12.08`. A second set the same day adds a hyphen and a two-digit
+sequence number, `2026.12.08-01`. The name is `release-set.toml`'s
 `[set] name`, which `bin/release-set` refuses in any other form, and the
 set is tagged with it, with no prefix, here in tcs-helpers, on the
 commit that gives it, once every crate in it is published:

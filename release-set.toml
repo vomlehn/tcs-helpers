@@ -8,7 +8,7 @@
 
 [set]
 # The set's own name, which its tag and its release notes carry: the day
-# it is released, YYYY.MM.DD, with .NN after it, 01 first, for a second
+# it is released, YYYY.MM.DD, with -NN after it, 01 first, for a second
 # set the same day. bin/release-set refuses any other.
 name = "2026.12.08"
 

@@ -9,6 +9,14 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.17.2] - 2026-12-08
+
+### Changed
+
+- A second release set the same day takes its sequence number after a
+  hyphen, `2026.12.08-01`, not a dot; `bin/release-set` refuses the
+  dot.
+
 ## [0.17.1] - 2026-12-08
 
 ### Changed
