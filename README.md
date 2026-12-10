@@ -1,15 +1,31 @@
 # tcs-helpers
 
-tcs-helpers holds the one copy of what the TCS projects -- tcs-xtce, tcslog,
-tcslog-tools and tcspecial -- share for building their packages: the make
-rules and the scripts they run. Each project used to carry its own copy of
-these, and the copies drifted apart; now there is one, and the projects use
-it from where it is.
+tcs-helpers holds the one copy of what the TCS projects -- tcs-xtce,
+tcscrc, tcslog, tcslog-tools, tcspecial and tcswebasm -- share for building,
+checking and packaging: the make rules and the scripts they run. Each
+project used to carry its own copy of these, and the copies drifted apart;
+now there is one, and the projects use it from where it is.
 
 It is not installed. A project uses it from a checkout of this repository,
 by default the one beside the project, `../tcs-helpers`, so that cloning it
 next to the projects is all it takes, and nothing is put in `~/bin`, `/usr`
 or `/opt`.
+
+What is here:
+
+| Path | What it is | See |
+|---|---|---|
+| `bin/tcs-helpers` | Says this checkout's version, and whether it is new enough for a project | [Using it from a project](#using-it-from-a-project) |
+| `bin/html-pages` | Keeps each committed HTML page as new as its source | [HTML pages](#html-pages) |
+| `bin/rust-current` | Fails where a newer stable Rust is out | [The newest stable Rust](#the-newest-stable-rust) |
+| `bin/operational-names` | Holds a project to the naming rule and its `categories.toml` | [Operational names](#operational-names) |
+| `bin/release-set` | Holds a project to the versions of the release set | [The release set](#the-release-set) |
+| `packaging/` | The make rules and scripts for packages and releases | [Using it from a project](#using-it-from-a-project) |
+| `githooks/pre-commit` | The hook every project's `make hooks` turns on | [HTML pages](#html-pages) |
+| `release-set.toml` | The release set: every deliverable and its version | [The release set](#the-release-set) |
+| `categories.toml` | This repository's own code categories | [Code categories](#code-categories) |
+
+Table: What tcs-helpers holds
 
 ## Getting it
 
@@ -28,7 +44,35 @@ environment:
 make packages TCS_HELPERS=/path/to/tcs-helpers
 ```
 
+To check that a project finds it, run its `tcs-helpers` target from the
+project's top, which says nothing and succeeds when all is well:
+
+```sh
+cd ~/working/tcslog
+make tcs-helpers
+```
+
+[Troubleshooting](#troubleshooting) gives what it says when something is
+wrong, and what to do.
+
 ## Using it from a project
+
+The TCS projects already use it. To make a new project use it:
+
+1. Give the project a `categories.toml` and a `rust-toolchain.toml`: see
+   [Code categories](#code-categories) and [The newest stable
+   Rust](#the-newest-stable-rust).
+2. Copy the block below into its Makefile, with its own `PACKAGES`, and
+   the `tcs-helpers` target from an existing project's Makefile, such as
+   tcslog's, which stops with a message when the checkout is missing or
+   too old.
+3. Give it what `packaging.mk`'s opening comment asks for, in its own
+   `packaging` directory: the Debian control files, the RPM specs and the
+   rest. tcslog's is the smallest to copy from.
+4. Add `make hooks`, `make operational-names`, `make release-set` and
+   `make rust-current` targets as tcslog's Makefile has them, and run them
+   from its `make check`.
+5. Run `make check` and `make packages`, and read what each says.
 
 A project's packaging -- `make install`, `make uninstall`, `make
 install-files`, `make uninstall-files`, `make stage`, `make deb`, `make
@@ -85,7 +129,7 @@ checkout:
 ../tcs-helpers/bin/tcs-helpers --require 0.4.0   # exit 1 if it is older
 ```
 
-What the projects use from it, all in `packaging/`:
+What the projects use from `packaging/`:
 
 | File | What it does |
 |---|---|
@@ -102,9 +146,28 @@ What the projects use from it, all in `packaging/`:
 | `attribution/` | The attributions a licence asks to be shown where packages are downloaded, which `make publish-release` adds to a release's notes |
 | `links.sh.in` | The template of each package's `<package>-links` script, which links its programs into `/usr/local/bin` |
 
-What differs between projects -- their `make install-files`, Debian control files
-and maintainer scripts, RPM specs, `copyright.in`, rpmlint settings and
-install hooks -- stays in each project.
+Table: The packaging files a project uses
+
+What differs between projects -- their `make install-files`, Debian
+control files and maintainer scripts, RPM specs, `copyright.in`, rpmlint
+settings and install hooks -- stays in each project.
+
+## Keeping it up to date
+
+Pull it as you would any other repository:
+
+```sh
+cd ~/working/tcs-helpers
+git pull
+```
+
+The projects use whatever the checkout holds, so a change here reaches them
+at their next build. A project that needs a newer version than the
+checkout's says so and stops, naming the version it needs.
+
+`VERSION` holds this repository's version, and `CHANGELOG.md` what each
+version changed. A change that a project comes to depend on raises the
+version, and the project raises the version it requires.
 
 ## HTML pages
 
@@ -113,25 +176,253 @@ it is built from, so that it can be read without building it. Two things
 keep those pages up to date, both from `bin/html-pages`:
 
 - The pre-commit hook, `githooks/pre-commit`, which also checks the names
-  first: see [Operational names](#operational-names). For each `.rst` or `.md`
-  file a commit changes whose directory's Makefile has a rule for its
-  page, it rebuilds the page and adds it to the commit.
-- A source's page has its name, `NAME.rst` or `NAME.md` making
-  `NAME.html`, except a directory's README: `README.rst` or `README.md`
-  makes `index.html`, the page a web server gives for the directory, so
-  that a project's site has a page at every directory, while the README
-  keeps the name GitHub shows when the directory is browsed, and Cargo
-  and PyPI read. Where the directory's Makefile has no rule for
-  `index.html` yet, the README's page is `README.html`, as it was. It refuses a
+  first: see [Operational names](#operational-names). For each `.rst` or
+  `.md` file a commit changes whose directory's Makefile has a rule for
+  its page, it rebuilds the page and adds it to the commit. It refuses a
   commit whose staged source also has changes that are not staged, since
-  the page would be built from text the commit does not hold. A
-  project's `make hooks` points git's `core.hooksPath` at this checkout's
-  `githooks`.
+  the page would be built from text the commit does not hold. A project's
+  `make hooks` points git's `core.hooksPath` at this checkout's
+  `githooks`, which turns the hook on.
 - `html-pages check DIR...`, which a project's `make html-check` runs. It
   rebuilds every page in each directory and fails, naming them, where any
   was behind its source, which catches a commit made without the hook.
   The pages it found behind are already rebuilt, and need only
   committing.
+
+A source's page has its name, `NAME.rst` or `NAME.md` making `NAME.html`,
+except a directory's README: `README.rst` or `README.md` makes
+`index.html`, the page a web server gives for the directory, so that a
+project's site has a page at every directory, while the README keeps the
+name GitHub shows when the directory is browsed, and Cargo and PyPI read.
+Where the directory's Makefile has no rule for `index.html` yet, the
+README's page is `README.html`, as it was.
+
+## The newest stable Rust
+
+Every TCS project builds with the newest stable Rust. Each says so in a
+`rust-toolchain.toml` at its top:
+
+```toml
+[toolchain]
+channel = "stable"
+```
+
+That names a channel, not a release, so it keeps a build on stable --
+not a nightly, not an old release some `rustup override` chose -- without
+bringing stable up to date: a stable installed months ago is still
+`stable` to rustup. `bin/rust-current` is what notices. Run in a project,
+it asks rustup which toolchain a build there would use, fails unless that
+is stable, and fails where a newer stable has been released, saying to run
+`rustup update stable`. Every project runs it from `make rust-current`,
+which its own checks run:
+
+```make
+.PHONY: rust-current
+rust-current: tcs-helpers
+	$(TCS_HELPERS)/bin/rust-current
+```
+
+Asking whether a newer stable is out needs the network, so where rustup
+cannot ask -- offline, or rustup not there, as in a build that brings its
+own Rust -- it warns and passes. A build that must use another release on
+purpose says so by name, which outranks the file: `cargo +nightly`, or
+`RUSTUP_TOOLCHAIN=1.75` in a job that holds a project to its
+`rust-version`.
+
+## Building packages for older systems
+
+A program needs a C library at least as new as the one it was built
+against, so packages built on a new system will not install on an older
+one. `make portable-packages` builds the project's packages on Ubuntu
+22.04, whose glibc is 2.35, in a Podman container, so that they install
+on Ubuntu 22.04 and later, Debian 12 and a current Fedora:
+
+```sh
+make portable-packages             # build/packages, as make packages
+make lint-packages                 # glibc 2.35 at most, among the checks
+PORTABLE_REBUILD=1 make portable-packages   # the image made again
+```
+
+`make lint-packages` and `make publish-release` read every ELF file in
+the packages, with `glibc-check.sh`, for the glibc versions it needs, and
+fail on any newer than `PACKAGE_GLIBC`, 2.35 unless a project says
+otherwise. That catches packages built on this system with `make
+packages`, and a portable build that took a file Cargo built on the host,
+as happens when a Makefile ignores `CARGO_TARGET_DIR`: either installs
+here and fails on an older system. `PACKAGE_GLIBC` moves with the
+Containerfile's `FROM` line.
+
+The image, `tcs-portable-build`, is built from
+`packaging/portable/Containerfile` the first time, and again whenever the
+Containerfile changes, the image being labelled with its checksum;
+`PORTABLE_REBUILD=1` builds it again too, with the newest Rust and
+Ubuntu's updates. It has rustfmt, which tcs-xtce's generator formats its
+code with, and maturin, which builds the wheels tcs-xtce's packages
+install. The directory holding the project, and so the checkouts beside
+it, is mounted at the same path, and the build runs as whoever runs it.
+Cargo builds into `target/portable`, apart from the host's `target`, and
+keeps its downloads between builds in the volume `tcs-portable-cargo`. The
+`.deb` files are compressed with xz, which every dpkg reads, rather than
+zstd, which older ones do not.
+
+## What `make install` does in a project
+
+`make install` builds the project's packages, the .deb and the RPM, as
+whoever ran make, with `make packages`; then it installs those of the
+kind this system takes, with its usual installer, which also installs
+what they depend on:
+
+| System, by `/etc/os-release`'s `ID` or `ID_LIKE` | Installs | With |
+|---|---|---|
+| `debian`, `ubuntu` | the .debs | `apt-get install ./<file>.deb` |
+| `fedora`, `rhel`, `centos`, `rocky`, `almalinux` | the RPMs | `dnf install ./<file>.rpm`, or `yum` without dnf |
+| `suse`, `opensuse`, `sles` | the RPMs | `zypper install ./<file>.rpm` |
+
+Table: What `make install` installs, by system
+
+The system is told by `/etc/os-release` rather than by which tools are
+present, since a Debian system may have `rpm` installed too. The files
+are named exactly, at the project's version and `DEB_REVISION`, which is
+the RPM's release as well, so that nothing stale in `build/packages` is
+installed. `make uninstall` removes the project's packages with the same
+installer (`apt-get remove`, `dnf remove`, `zypper remove`); the
+packages' own removal scripts take away any links `make links` made.
+
+Only the installer runs privileged, under `SUDO`, which is `sudo`, and
+empty when make runs as root. These, on the command line or in the
+environment, change what happens:
+
+| Variable | What it does |
+|---|---|
+| `DRY_RUN=1` | Runs the installer's own no-change mode -- `apt-get -s`, `dnf` or `yum --assumeno`, `zypper --dry-run`, `rpm --test` -- without `SUDO`, to show what install or uninstall would do |
+| `PACKAGE_FORMAT=deb` or `rpm` | Installs that kind whatever the system is: with its usual installer where it has one, and otherwise with the first of `dnf`, `yum` and `zypper` present |
+| `INSTALLER=<command>` | Runs that installer: `apt-get`, `apt`, `dpkg`, `dnf`, `yum`, `zypper` or `rpm`, or a path to one; the kind is the one it installs |
+| `SUDO=<command>` | Runs the installer under that instead of `sudo`; `SUDO=` runs it as yourself |
+
+Table: The variables that change what `make install` does
+
+```sh
+make install DRY_RUN=1                      # see what it would do
+make install                                # do it
+PACKAGE_FORMAT=rpm make install DRY_RUN=1   # the RPM, on any system
+make uninstall
+```
+
+On a system it does not know, `make install` stops, naming the `ID` and
+`ID_LIKE` it read and saying to give `PACKAGE_FORMAT` and, if need be,
+`INSTALLER`. If the kind the system takes was not built, because
+`dpkg-deb` or `rpmbuild` is missing, it stops and says which to install;
+`make deb` and `make rpm` themselves say so in a line and carry on, so
+that `make packages` builds what it can.
+
+`make install-files` is what `make install` was before 0.4.0: the
+project's own copy of its files into `$(DESTDIR)$(PREFIX)`, which `make
+stage` uses, as `STAGE_TARGET`, to make the tree the packages are cut
+from, and which a developer can use to install without a package. `make
+uninstall-files` removes that copy. `make install` and `make uninstall`
+take no `DESTDIR` or `PREFIX`, the packages going under `/opt/tcs`, and
+stop, naming `install-files`, if given either.
+
+## Third-party notices
+
+Nearly every Rust crate's licence -- MIT, Apache-2.0, the BSD licences,
+Zlib, Unicode-3.0, the SIL Open Font License of a font a crate embeds --
+requires its copyright and licence notices to go with every copy, and a
+program is a copy of the crates compiled into it. So each package of
+compiled code carries `THIRD-PARTY-NOTICES` in its documentation
+directory, which a project's `install-files` writes with
+`third-party-notices.py`, as `packaging.mk`'s `THIRD_PARTY_NOTICES`:
+
+```make
+$(THIRD_PARTY_NOTICES) . $(DESTDIR)$(DOCDIR)/tcslog/THIRD-PARTY-NOTICES \
+	tcslog tcslog-c
+```
+
+It is given the Cargo workspace, the file to write, the package's name and
+the workspace's crates the package ships, or none for all of them. It
+lists every crate those are built from for the host, without the ones they
+are only tested or built with and without procedural macros, as `cargo
+tree` resolves them with the build's features, and the Rust standard
+library, whose notices come from the toolchain. Each crate is given with
+its licence; where it offers a choice, the one taken, which is the first
+in the script's `PREFERRED` list; and every licence and notice file it
+ships, their texts following the list, each printed once. A crate that
+ships none gets the standard text of its licence from `packaging/licences`
+or `LICENSE-APACHE`, with its authors as the copyright holders.
+
+A package built in more than one workspace -- a library in one, a Python
+extension module in another -- names each of the others after `--also`,
+with its crates, and gets one file listing every crate once:
+
+```make
+$(THIRD_PARTY_NOTICES) rust $(RT_DOCDIR)/THIRD-PARTY-NOTICES tcsxtce \
+	tcsxtce-c --also rust/tcsxtce-python
+```
+
+A crate of any of the workspaces is the package's own and isn't listed,
+even where another of them takes it as a path dependency.
+
+The standard library's notices, the toolchain's `COPYRIGHT-library.html`,
+quote the licence and notice files of every crate the library is built
+from: over two hundred and fifty, most of them the same few texts. Each
+is numbered with the crates' own texts, so that it too is printed once,
+and the notices say `Text [n]` where they quoted it. That takes a
+package's `THIRD-PARTY-NOTICES` from about 1.5 MB to about 250 KB, every
+text still in it.
+
+Slint is offered under GPL-3.0, its royalty-free licence for desktop
+applications and a commercial one; the projects take the royalty-free
+one, which they meet with Slint's attribution badge in their READMEs.
+
+cargo runs offline, so the workspace must have been built, as
+`install-files` has done by then.
+
+## Publishing a release
+
+`make publish-release` builds the project's packages and publishes them as a
+GitHub release, with `gh`:
+
+```sh
+git tag v1.2.0 && git push origin v1.2.0
+make publish-release RELEASE_NOTES=notes.md
+make publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md \
+	RELEASE_FLAGS=--prerelease
+```
+
+The notes are the project's, written for the release. After them come
+the attributions the project names in `RELEASE_ATTRIBUTION`, each from
+`packaging/attribution/<name>.md`: a licence of something compiled into
+the packages may ask to be credited where the packages are downloaded,
+as Slint's royalty-free licence does, and the project says so once
+rather than each release remembering it:
+
+```make
+RELEASE_ATTRIBUTION := slint
+```
+
+A release's packages are built with `make portable-packages`, so that
+they install on older systems; `RELEASE_BUILD=packages` builds them on
+this system instead.
+
+Nothing is published if the tag is not on GitHub, the tag has a release
+already, or a package has no `THIRD-PARTY-NOTICES`. A release that
+exists is left alone; replace its files with `gh release upload
+--clobber`.
+
+Once the release is published, `cite.sh` brings the project's
+`CITATION.cff`, where it has one, to it, so that GitHub's "Cite this
+repository" names the latest release: `version:` becomes the tag's
+version, without its `v`, and `date-released:` today's date in UTC. The
+file is committed alone, on the branch checked out, and pushed. A
+prerelease, or a tag that is not `v` and a version, leaves it alone, and
+so does a project without one. Nothing is published while the file has
+changes that are not committed, since publishing commits it. To bring
+it to a release by hand, run `packaging/cite.sh v1.2.0` from the top of
+the project.
+
+The tag's own copy of the file is the one committed before the tag, and
+so cites the release before; the branch's copy, which GitHub shows,
+cites the new one.
 
 ## Code categories
 
@@ -146,6 +437,8 @@ every TCS project's documents, `categories.toml` and `make ntss` use:
 | Infrastructure | What builds, packages, documents and checks the code | tcs-helpers, `install-tools`, makefiles, CI, `make ntss` |
 | Analysis tools | What works on what a mission produced | tcslog-tools |
 | Examples | What is there to show how the rest is used | each project's `examples/` |
+
+Table: The code categories
 
 The names follow DO-178C where they can: its "software tools" are every
 tool, verification tools among them, but here software tools are the
@@ -207,9 +500,9 @@ each name given with `--except`, every run, until it is gone.
 
 It holds the project's `categories.toml` (`--categories`, or
 `./categories.toml`) to the project too. It fails where a file git tracks
-is in a directory no path covers, where a path covers nothing git
-tracks, and where a crate or Python package has an operational name and is not in an
-operational directory, or is in one and has another name.
+is in a directory no path covers, where a path covers nothing git tracks,
+and where a crate or Python package has an operational name and is not in
+an operational directory, or is in one and has another name.
 
 The pre-commit hook runs `make operational-names` too, when a commit
 changes a Cargo manifest or lock file, a `pyproject.toml`, Python or
@@ -307,244 +600,86 @@ against the others' checkouts; then run the full test pass on the set,
 and publish it. The pre-commit hook runs `make release-set` when
 a commit changes a Cargo manifest or lock file or a `pyproject.toml`.
 
-## The newest stable Rust
+## Troubleshooting
 
-Every TCS project builds with the newest stable Rust. Each says so in a
-`rust-toolchain.toml` at its top:
+Each message below is what a tool says, word for word but for the paths
+and versions, followed by what to do.
 
-```toml
-[toolchain]
-channel = "stable"
-```
+**When a project starts a build**
 
-That names a channel, not a release, so it keeps a build on stable --
-not a nightly, not an old release some `rustup override` chose -- without
-bringing stable up to date: a stable installed months ago is still
-`stable` to rustup. `bin/rust-current` is what notices. Run in a project,
-it asks rustup which toolchain a build there would use, fails unless that
-is stable, and fails where a newer stable has been released, saying to run
-`rustup update stable`. Every project runs it from `make rust-current`,
-which its own checks run:
+- `No tcs-helpers checkout at /path: clone https://github.com/vomlehn/tcs-helpers beside this repository, or set TCS_HELPERS to where it is.`
 
-```make
-.PHONY: rust-current
-rust-current: tcs-helpers
-	$(TCS_HELPERS)/bin/rust-current
-```
+  The project looked for the checkout beside it and found none. Clone it
+  as [Getting it](#getting-it) says, or give `TCS_HELPERS`.
 
-Asking whether a newer stable is out needs the network, so where rustup
-cannot ask -- offline, or rustup not there, as in a build that brings its
-own Rust -- it warns and passes. A build that must use another release on
-purpose says so by name, which outranks the file: `cargo +nightly`, or
-`RUSTUP_TOOLCHAIN=1.75` in a job that holds a project to its
-`rust-version`.
+- `tcs-helpers: the checkout at /path is version 0.18.0, and 0.19.0 is required: update it with git pull`
 
-## Third-party notices
+  The project needs something newer than this checkout. Run `git pull`
+  in the checkout, as [Keeping it up to date](#keeping-it-up-to-date)
+  says.
 
-Nearly every Rust crate's licence -- MIT, Apache-2.0, the BSD licences,
-Zlib, Unicode-3.0, the SIL Open Font License of a font a crate embeds --
-requires its copyright and licence notices to go with every copy, and a
-program is a copy of the crates compiled into it. So each package of
-compiled code carries `THIRD-PARTY-NOTICES` in its documentation
-directory, which a project's `install-files` writes with
-`third-party-notices.py`, as `packaging.mk`'s `THIRD_PARTY_NOTICES`:
+**When checking**
 
-```make
-$(THIRD_PARTY_NOTICES) . $(DESTDIR)$(DOCDIR)/tcslog/THIRD-PARTY-NOTICES \
-	tcslog tcslog-c
-```
+- `rust-current: Rust stable-x86_64-unknown-linux-gnu is 1.100.1 (...), and a newer stable is out. Run: rustup update stable`
 
-It is given the Cargo workspace, the file to write, the package's name and
-the workspace's crates the package ships, or none for all of them. It
-lists every crate those are built from for the host, without the ones they
-are only tested or built with and without procedural macros, as `cargo
-tree` resolves them with the build's features, and the Rust standard
-library, whose notices come from the toolchain. Each crate is given with
-its licence; where it offers a choice, the one taken, which is the first
-in the script's `PREFERRED` list; and every licence and notice file it
-ships, their texts following the list, each printed once. A crate that
-ships none gets the standard text of its licence from `packaging/licences`
-or `LICENSE-APACHE`, with its authors as the copyright holders.
+  Run `rustup update stable`, then the check again.
 
-A package built in more than one workspace -- a library in one, a Python
-extension module in another -- names each of the others after `--also`,
-with its crates, and gets one file listing every crate once:
+- `rust-current: rustup could not say whether a newer stable Rust is out -- is there a network? -- so it is not checked`
 
-```make
-$(THIRD_PARTY_NOTICES) rust $(RT_DOCDIR)/THIRD-PARTY-NOTICES tcsxtce \
-	tcsxtce-c --also rust/tcsxtce-python
-```
+  A warning, not a failure: rustup could not reach the network. The check
+  passes; run it again when the network is back.
 
-A crate of any of the workspaces is the package's own and isn't listed,
-even where another of them takes it as a path dependency.
+- `release-set: tcslog/Cargo.toml:3: tcslog is 0.6.0 here and 0.7.0 in the release set: make them the same`
 
-The standard library's notices, the toolchain's `COPYRIGHT-library.html`,
-quote the licence and notice files of every crate the library is built
-from: over two hundred and fifty, most of them the same few texts. Each
-is numbered with the crates' own texts, so that it too is printed once,
-and the notices say `Text [n]` where they quoted it. That takes a
-package's `THIRD-PARTY-NOTICES` from about 1.5 MB to about 250 KB, every
-text still in it.
+  The crate's own version differs from `release-set.toml`'s. Change
+  whichever is wrong; [Moving the set](#moving-the-set) gives the order.
 
-Slint is offered under GPL-3.0, its royalty-free licence for desktop
-applications and a commercial one; the projects take the royalty-free
-one, which they meet with Slint's attribution badge in their READMEs.
+- `release-set: Cargo.toml:21: [dependencies] takes tcslog from ../tcslog/tcslog, a checkout of another project: take it from crates.io, as tcslog = "=0.7.0"`
 
-cargo runs offline, so the workspace must have been built, as
-`install-files` has done by then.
+  A dependency points at a checkout beside the project. Take it from
+  crates.io, and test against checkouts with `make whole-set` instead:
+  see [Testing the set before it is
+  published](#testing-the-set-before-it-is-published).
 
-## Building packages for older systems
+- `operational-names: error: tcspecial, operational code, built from tcs-diagram, a non-operational name: take the dependency out, ...`
 
-A program needs a C library at least as new as the one it was built
-against, so packages built on a new system will not install on an older
-one. `make portable-packages` builds the project's packages on Ubuntu
-22.04, whose glibc is 2.35, in a Podman container, so that they install
-on Ubuntu 22.04 and later, Debian 12 and a current Fedora:
+  Operational code depends on a tool. Take the dependency out, or, if
+  the crate really runs on a vehicle or in the MOC, rename it: see
+  [Operational names](#operational-names).
 
-```sh
-make portable-packages             # build/packages, as make packages
-make lint-packages                 # glibc 2.35 at most, among the checks
-PORTABLE_REBUILD=1 make portable-packages   # the image made again
-```
+- `operational-names: error: categories.toml: newdir/ is in no category: list it, or each directory under it`
 
-`make lint-packages` and `make publish-release` read every ELF file in
-the packages, with `glibc-check.sh`, for the glibc versions it needs, and
-fail on any newer than `PACKAGE_GLIBC`, 2.35 unless a project says
-otherwise. That catches packages built on this system with `make
-packages`, and a portable build that took a file Cargo built on the host,
-as happens when a Makefile ignores `CARGO_TARGET_DIR`: either installs
-here and fails on an older system. `PACKAGE_GLIBC` moves with the
-Containerfile's `FROM` line.
+  A new directory needs a line in the project's `categories.toml`: see
+  [Code categories](#code-categories).
 
-The image, `tcs-portable-build`, is built from `packaging/portable/Containerfile`
-the first time, and again whenever the Containerfile changes, the image
-being labelled with its checksum; `PORTABLE_REBUILD=1` builds it again
-too, with the newest Rust and Ubuntu's updates. It has rustfmt, which
-tcs-xtce's generator formats its code with, and maturin, which builds the
-wheels tcs-xtce's packages install. The directory holding the project, and so the
-checkouts beside it, is mounted at the same path, and the build runs as
-whoever runs it. Cargo builds into `target/portable`, apart from the
-host's `target`, and keeps its downloads between builds in the volume
-`tcs-portable-cargo`. The `.deb` files are compressed with xz, which
-every dpkg reads, rather than zstd, which older ones do not.
+**When committing**
 
-## Publishing a release
+- `html-pages: docs/manual.rst has changes that are not staged, so its page cannot be built from what is committed: stage them, or stash them (git stash --keep-index)`
 
-`make publish-release` builds the project's packages and publishes them as a
-GitHub release, with `gh`:
+  Stage the rest of the file's changes, or stash them, and commit again.
 
-```sh
-git tag v1.2.0 && git push origin v1.2.0
-make publish-release RELEASE_NOTES=notes.md
-make publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md \
-	RELEASE_FLAGS=--prerelease
-```
+- `These pages were behind their sources, and are made again now: commit them`
 
-The notes are the project's, written for the release. After them come
-the attributions the project names in `RELEASE_ATTRIBUTION`, each from
-`packaging/attribution/<name>.md`: a licence of something compiled into
-the packages may ask to be credited where the packages are downloaded,
-as Slint's royalty-free licence does, and the project says so once
-rather than each release remembering it:
+  `make html-check` found pages older than their sources, and has
+  rebuilt them. Commit the pages it lists; running it again then passes.
 
-```make
-RELEASE_ATTRIBUTION := slint
-```
+**When packaging and installing**
 
-A release's packages are built with `make portable-packages`, so that
-they install on older systems; `RELEASE_BUILD=packages` builds them on
-this system instead.
+- `tcslog needs a C library newer than glibc 2.35:`
 
-Nothing is published if the tag is not on GitHub, the tag has a release
-already, or a package has no `THIRD-PARTY-NOTICES`. A release that
-exists is left alone; replace its files with `gh release upload
---clobber`.
+  The packages were built on a system newer than the ones they are for,
+  usually by `make packages` rather than `make portable-packages`. Build
+  them with `make portable-packages`: see [Building packages for older
+  systems](#building-packages-for-older-systems).
 
-Once the release is published, `cite.sh` brings the project's
-`CITATION.cff`, where it has one, to it, so that GitHub's "Cite this
-repository" names the latest release: `version:` becomes the tag's
-version, without its `v`, and `date-released:` today's date in UTC. The
-file is committed alone, on the branch checked out, and pushed. A
-prerelease, or a tag that is not `v` and a version, leaves it alone, and
-so does a project without one. Nothing is published while the file has
-changes that are not committed, since publishing commits it. To bring
-it to a release by hand, run `packaging/cite.sh v1.2.0` from the top of
-the project.
+- `install-packages.sh: make install and make uninstall do not know how packages are installed on this system, whose /etc/os-release says ID=... ID_LIKE=...: give PACKAGE_FORMAT=deb or ...`
 
-The tag's own copy of the file is the one committed before the tag, and
-so cites the release before; the branch's copy, which GitHub shows,
-cites the new one.
+  Say which kind of package the system takes, and if need be its
+  installer: `make install PACKAGE_FORMAT=rpm INSTALLER=zypper`.
 
-## What `make install` does in a project
+- `install-packages.sh: build/packages/tcslog_0.7.0-1_amd64.deb was not built, because dpkg-deb is not installed: install it (...) and run make install again`
 
-`make install` builds the project's packages, the .deb and the RPM, as
-whoever ran make, with `make packages`; then it installs those of the
-kind this system takes, with its usual installer, which also installs
-what they depend on:
-
-| System, by `/etc/os-release`'s `ID` or `ID_LIKE` | Installs | With |
-|---|---|---|
-| `debian`, `ubuntu` | the .debs | `apt-get install ./<file>.deb` |
-| `fedora`, `rhel`, `centos`, `rocky`, `almalinux` | the RPMs | `dnf install ./<file>.rpm`, or `yum` without dnf |
-| `suse`, `opensuse`, `sles` | the RPMs | `zypper install ./<file>.rpm` |
-
-The system is told by `/etc/os-release` rather than by which tools are
-present, since a Debian system may have `rpm` installed too. The files
-are named exactly, at the project's version and `DEB_REVISION`, which is
-the RPM's release as well, so that nothing stale in `build/packages` is
-installed. `make uninstall` removes the project's packages with the same
-installer (`apt-get remove`, `dnf remove`, `zypper remove`); the
-packages' own removal scripts take away any links `make links` made.
-
-Only the installer runs privileged, under `SUDO`, which is `sudo`, and
-empty when make runs as root. These, on the command line or in the
-environment, change what happens:
-
-| Variable | What it does |
-|---|---|
-| `DRY_RUN=1` | Runs the installer's own no-change mode -- `apt-get -s`, `dnf` or `yum --assumeno`, `zypper --dry-run`, `rpm --test` -- without `SUDO`, to show what install or uninstall would do |
-| `PACKAGE_FORMAT=deb` or `rpm` | Installs that kind whatever the system is: with its usual installer where it has one, and otherwise with the first of `dnf`, `yum` and `zypper` present |
-| `INSTALLER=<command>` | Runs that installer: `apt-get`, `apt`, `dpkg`, `dnf`, `yum`, `zypper` or `rpm`, or a path to one; the kind is the one it installs |
-| `SUDO=<command>` | Runs the installer under that instead of `sudo`; `SUDO=` runs it as yourself |
-
-```sh
-make install DRY_RUN=1                      # see what it would do
-make install                                # do it
-PACKAGE_FORMAT=rpm make install DRY_RUN=1   # the RPM, on any system
-make uninstall
-```
-
-On a system it does not know, `make install` stops, naming the `ID` and
-`ID_LIKE` it read and saying to give `PACKAGE_FORMAT` and, if need be,
-`INSTALLER`. If the kind the system takes was not built, because
-`dpkg-deb` or `rpmbuild` is missing, it stops and says which to install;
-`make deb` and `make rpm` themselves say so in a line and carry on, so
-that `make packages` builds what it can.
-
-`make install-files` is what `make install` was before 0.4.0: the
-project's own copy of its files into `$(DESTDIR)$(PREFIX)`, which `make
-stage` uses, as `STAGE_TARGET`, to make the tree the packages are cut
-from, and which a developer can use to install without a package. `make
-uninstall-files` removes that copy. `make install` and `make uninstall`
-take no `DESTDIR` or `PREFIX`, the packages going under `/opt/tcs`, and
-stop, naming `install-files`, if given either.
-
-## Keeping it up to date
-
-Pull it as you would any other repository:
-
-```sh
-cd ~/working/tcs-helpers
-git pull
-```
-
-The projects use whatever the checkout holds, so a change here reaches them
-at their next build. A project that needs a newer version than the
-checkout's says so and stops, naming the version it needs.
-
-`VERSION` holds this repository's version, and `CHANGELOG.md` what each
-version changed. A change that a project comes to depend on raises the
-version, and the project raises the version it requires.
+  Install the tool it names, then run `make install` again.
 
 ## Uninstalling
 
@@ -581,19 +716,25 @@ together once `make hooks` has been run here.
 
 ## Checking
 
-`make check` runs `bin/operational-names --self-test`, which holds the rule
-to names it must judge rightly, `bin/release-set --self-test`, which holds
-its reading of Cargo's and Python's version requirements to cases worked
-by hand, and `bin/rust-current --self-test`, which
-holds its reading of `rustup check` to what rustup writes, compiles `third-party-notices.py`, runs
-shellcheck on every
-script, `links.sh.in` with its
-placeholders filled in, and `packaging/test-install-packages.sh`, which
-runs `install-packages.sh` against os-release files and stand-in
-installers of its own and checks the command it would have run on each
-system. `install-packages.sh` reads the os-release file `TCS_OS_RELEASE`
-names in place of `/etc/os-release`, for testing. `packaging.mk` is checked by the projects' own
-`make packages` and `make lint-packages`.
+`make check` checks tcs-helpers itself. It runs:
+
+- `bin/operational-names --self-test`, which holds the rule to names it
+  must judge rightly;
+- `bin/release-set --self-test`, which holds its reading of Cargo's and
+  Python's version requirements to cases worked by hand;
+- `bin/rust-current --self-test`, which holds its reading of `rustup
+  check` to what rustup writes;
+- a compile of `third-party-notices.py`;
+- shellcheck on every script, and on `links.sh.in` with its placeholders
+  filled in;
+- `packaging/test-install-packages.sh`, which runs `install-packages.sh`
+  against os-release files and stand-in installers of its own and checks
+  the command it would have run on each system. `install-packages.sh`
+  reads the os-release file `TCS_OS_RELEASE` names in place of
+  `/etc/os-release`, for testing.
+
+`packaging.mk` is checked by the projects' own `make packages` and `make
+lint-packages`.
 
 ## License
 
