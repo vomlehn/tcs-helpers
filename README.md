@@ -145,8 +145,10 @@ What the projects use from `packaging/`:
 | `cite.sh` | Brings a project's `CITATION.cff` to a release, its version and date, and commits and pushes it; `release.sh` runs it once a release is published: see below |
 | `attribution/` | The attributions a licence asks to be shown where packages are downloaded, which `make publish-release` adds to a release's notes |
 | `links.sh.in` | The template of each package's `<package>-links` script, which links its programs into `/usr/local/bin` |
+| `install-tools.sh` | The body of every project's `bin/install-tools`, which `make install-tools` runs: it installs, with apt-get or dnf, what the project's script says it needs, and says what it cannot install |
+| `make-releases.sh` | Creates a GitHub release, with its notes from `docs/release-notes`, for each version of a project that has a tag and no release yet; a project's `bin/make-releases` runs it |
 
-Table: The packaging files a project uses
+Table: The files a project uses from `packaging/`
 
 What differs between projects -- their `make install-files`, Debian
 control files and maintainer scripts, RPM specs, `copyright.in`, rpmlint

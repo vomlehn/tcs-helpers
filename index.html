@@ -445,7 +445,7 @@ runs from the checkout:</p>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">../tcs-helpers/bin/tcs-helpers</span> <span class="at">--require</span> 0.4.0   <span class="co"># exit 1 if it is older</span></span></code></pre></div>
 <p>What the projects use from <code>packaging/</code>:</p>
 <table>
-<caption>The packaging files a project uses</caption>
+<caption>The files a project uses from <code>packaging/</code></caption>
 <colgroup>
 <col style="width: 50%" />
 <col style="width: 50%" />
@@ -530,6 +530,20 @@ notes</td>
 <td><code>links.sh.in</code></td>
 <td>The template of each package’s <code>&lt;package&gt;-links</code>
 script, which links its programs into <code>/usr/local/bin</code></td>
+</tr>
+<tr>
+<td><code>install-tools.sh</code></td>
+<td>The body of every project’s <code>bin/install-tools</code>, which
+<code>make install-tools</code> runs: it installs, with apt-get or dnf,
+what the project’s script says it needs, and says what it cannot
+install</td>
+</tr>
+<tr>
+<td><code>make-releases.sh</code></td>
+<td>Creates a GitHub release, with its notes from
+<code>docs/release-notes</code>, for each version of a project that has
+a tag and no release yet; a project’s <code>bin/make-releases</code>
+runs it</td>
 </tr>
 </tbody>
 </table>

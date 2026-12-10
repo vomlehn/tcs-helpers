@@ -50,7 +50,8 @@ check:
 		packaging/lint-packages.sh \
 		packaging/debian-files.sh packaging/build-deb.sh \
 		packaging/install-packages.sh packaging/glibc-check.sh \
-		packaging/test-install-packages.sh packaging/release.sh
+		packaging/test-install-packages.sh packaging/release.sh \
+		packaging/install-tools.sh packaging/make-releases.sh
 	packaging/test-install-packages.sh
 	python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), \
 		sys.argv[1], "exec")' packaging/third-party-notices.py

@@ -9,6 +9,21 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.19.0] - 2026-12-10
+
+### Added
+
+- `packaging/install-tools.sh`, the body of every project's
+  `bin/install-tools`, which had been copied into tcspecial, tcslog and
+  tcs-xtce and had drifted: only tcs-xtce's brought an installed stable
+  Rust up to date. A project's script now says only what the project
+  needs, and reads this.
+- `packaging/make-releases.sh`, which creates the GitHub releases a
+  project's tags have and its releases page does not, from the notes in
+  its `docs/release-notes`. tcslog and tcslog-tools each had a copy that
+  listed its versions by hand, and tcslog's list had fallen behind; the
+  versions are now the notes there are.
+
 ## [0.18.0] - 2026-12-09
 
 ### Added
