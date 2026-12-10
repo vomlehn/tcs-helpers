@@ -9,6 +9,23 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.18.0] - 2026-12-09
+
+### Added
+
+- `glibc-check.sh` reads every ELF file in the packages for the glibc
+  versions it needs, and fails one that needs a newer glibc than
+  `PACKAGE_GLIBC`, 2.35 by default, the portable build's. `make
+  lint-packages` runs it, and `make publish-release` runs it before
+  publishing anything, so that no release carries a program built on the
+  developer's newer system, as tcscrc's and tcs-xtce's once nearly did.
+
+### Changed
+
+- `lint-packages.sh` and `release.sh` take the glibc version as an
+  argument, after the rpmlint settings and the attributions; packaging.mk
+  gives it.
+
 ## [0.17.4] - 2026-12-08
 
 ### Fixed

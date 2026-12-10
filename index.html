@@ -383,8 +383,15 @@ from the control file and maintainer scripts in the project’s
 <tr>
 <td><code>lint-packages.sh</code></td>
 <td>Runs lintian, rpmlint and shellcheck on what
-<code>make packages</code> built, for
+<code>make packages</code> built, and <code>glibc-check.sh</code>, for
 <code>make lint-packages</code></td>
+</tr>
+<tr>
+<td><code>glibc-check.sh</code></td>
+<td>Fails a package any of whose programs or libraries needs a newer
+glibc than <code>PACKAGE_GLIBC</code>, for
+<code>make lint-packages</code> and
+<code>make publish-release</code></td>
 </tr>
 <tr>
 <td><code>debian-files.sh</code></td>
@@ -742,7 +749,17 @@ they install on Ubuntu 22.04 and later, Debian 12 and a current
 Fedora:</p>
 <div class="sourceCode" id="cb14"><pre
 class="sourceCode sh"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> portable-packages             <span class="co"># build/packages, as make packages</span></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> lint-packages                 <span class="co"># glibc 2.35 at most, among the checks</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="va">PORTABLE_REBUILD</span><span class="op">=</span>1 <span class="fu">make</span> portable-packages   <span class="co"># the image made again</span></span></code></pre></div>
+<p><code>make lint-packages</code> and <code>make publish-release</code>
+read every ELF file in the packages, with <code>glibc-check.sh</code>,
+for the glibc versions it needs, and fail on any newer than
+<code>PACKAGE_GLIBC</code>, 2.35 unless a project says otherwise. That
+catches packages built on this system with <code>make packages</code>,
+and a portable build that took a file Cargo built on the host, as
+happens when a Makefile ignores <code>CARGO_TARGET_DIR</code>: either
+installs here and fails on an older system. <code>PACKAGE_GLIBC</code>
+moves with the Containerfile’s <code>FROM</code> line.</p>
 <p>The image, <code>tcs-portable-build</code>, is built from
 <code>packaging/portable/Containerfile</code> the first time, and again
 whenever the Containerfile changes, the image being labelled with its

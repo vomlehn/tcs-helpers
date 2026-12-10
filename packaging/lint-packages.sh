@@ -1,12 +1,14 @@
 #!/bin/sh
 # Runs the packaging checkers on what `make packages` built.
 #
-#   lint-packages.sh <rpmlint-config> <package>... -- <script>...
+#   lint-packages.sh <rpmlint-config> <glibc> <package>... -- <script>...
 #
 # It is tcs-helpers', shared by the TCS projects, and run from its checkout.
 #
 # <rpmlint-config> is packaging/rpm/rpmlint.toml, which says what rpmlint
-# is to accept and why; each <package> a .deb or an .rpm; each <script> a
+# is to accept and why; <glibc> the newest C library a packaged file may
+# need, which glibc-check.sh holds them to; each <package> a .deb or an
+# .rpm; each <script> a
 # shell script, as installed where it has placeholders filled in. lintian
 # reads the overrides each .deb carries, so it is given nothing more.
 # `make lint-packages` runs it.
@@ -14,16 +16,19 @@
 # A checker that is not installed is skipped, in one line, so that a
 # machine without rpmlint can still check the .debs. Any finding from a
 # checker that ran is a failure: what is intended is overridden, with its
-# reason, and anything else is to be fixed.
+# reason, and anything else is to be fixed. glibc-check.sh is not skipped:
+# its tools are binutils' and the package formats' own.
 set -eu
 
-if [ $# -lt 1 ]; then
-	echo "usage: lint-packages.sh <rpmlint-config> <package>..." \
-	     "-- <script>..." >&2
+if [ $# -lt 2 ]; then
+	echo "usage: lint-packages.sh <rpmlint-config> <glibc>" \
+	     "<package>... -- <script>..." >&2
 	exit 2
 fi
 config=$1
-shift
+glibc=$2
+shift 2
+here=$(cd "$(dirname "$0")" && pwd)
 
 debs=
 rpms=
@@ -83,6 +88,10 @@ else
 	# shellcheck disable=SC2086 # One package per word.
 	rpmlint --strict -c "$config" $rpms || status=1
 fi
+
+echo "Checking the C library the packages' programs need..."
+# shellcheck disable=SC2086 # One package per word.
+"$here/glibc-check.sh" "$glibc" $debs $rpms || status=1
 
 if ! command -v shellcheck > /dev/null 2>&1; then
 	echo "shellcheck is not installed, so the scripts were not checked"

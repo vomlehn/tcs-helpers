@@ -1,7 +1,7 @@
 #!/bin/sh
 # Publishes the packages `make packages` built as a GitHub release.
 #
-#   release.sh <tag> <notes> <attributions> <deb>... -- <rpm>...
+#   release.sh <tag> <notes> <attributions> <glibc> <deb>... -- <rpm>...
 #
 # It is tcs-helpers', shared by the TCS projects, and run from its checkout
 # by packaging.mk's publish-release target. <tag> is the git tag the release is
@@ -9,14 +9,17 @@
 # release's notes, written for it; <attributions> the names, separated by
 # spaces, of the attributions in packaging/attribution that a licence of
 # something compiled into the packages asks to be shown where they are
-# downloaded, appended to the notes; and each <deb> and <rpm> a package
+# downloaded, appended to the notes; <glibc> the newest C library a
+# packaged file may need; and each <deb> and <rpm> a package
 # file, named exactly. RELEASE_FLAGS, from the environment, is given to
 # gh release create as well, such as --prerelease.
 #
 # Before anything is published it checks that the tag is on GitHub, that
-# no release of it exists, and that every package carries
+# no release of it exists, that every package carries
 # THIRD-PARTY-NOTICES, the licence notices of what is compiled into it,
-# so that no release goes out without them. A release that exists is left
+# so that no release goes out without them, and that nothing in them needs
+# a C library newer than <glibc> (glibc-check.sh), so that none goes out
+# that will not run where it is meant to. A release that exists is left
 # alone: replacing its files is gh release upload --clobber's, by hand.
 #
 # Once the release is published, cite.sh brings the project's
@@ -24,15 +27,16 @@
 # committed and pushed on the branch checked out.
 set -eu
 
-if [ $# -lt 4 ]; then
-	echo "usage: release.sh <tag> <notes> <attributions> <deb>..." \
-	     "-- <rpm>..." >&2
+if [ $# -lt 5 ]; then
+	echo "usage: release.sh <tag> <notes> <attributions> <glibc>" \
+	     "<deb>... -- <rpm>..." >&2
 	exit 2
 fi
 tag=$1
 notes=$2
 attributions=$3
-shift 3
+glibc=$4
+shift 4
 here=$(cd "$(dirname "$0")" && pwd)
 
 # Says what is wrong and what to do, and stops.
@@ -83,6 +87,10 @@ for f in "$@"; do
 	files="$files $f"
 done
 [ -n "$files" ] || fail "there are no packages to publish"
+# shellcheck disable=SC2086 # One package per word.
+"$here/glibc-check.sh" "$glibc" $files ||
+	fail "a package needs a newer C library than glibc $glibc, so" \
+	     "nothing was published"
 
 # The notes, and after them each attribution, separated by a rule.
 body=$(mktemp)

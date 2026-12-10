@@ -92,7 +92,8 @@ What the projects use from it, all in `packaging/`:
 | `packaging.mk` | The make rules for `install`, `uninstall`, `stage`, `deb`, `rpm`, `packages`, `lint-packages`, `links` and `unlinks`, which a project's Makefile includes |
 | `install-packages.sh` | Installs the packages `make packages` built, or removes them, with this system's installer, for `make install` and `make uninstall` |
 | `build-deb.sh` | Builds a package's .deb from its stage, for `make deb`, from the control file and maintainer scripts in the project's `packaging/deb/<package>/DEBIAN` |
-| `lint-packages.sh` | Runs lintian, rpmlint and shellcheck on what `make packages` built, for `make lint-packages` |
+| `lint-packages.sh` | Runs lintian, rpmlint and shellcheck on what `make packages` built, and `glibc-check.sh`, for `make lint-packages` |
+| `glibc-check.sh` | Fails a package any of whose programs or libraries needs a newer glibc than `PACKAGE_GLIBC`, for `make lint-packages` and `make publish-release` |
 | `debian-files.sh` | Adds to a .deb the files Debian expects outside `/opt/tcs`: the copyright, `changelog.Debian.gz`, lintian overrides, the ldconfig trigger and `DEBIAN/md5sums`. It is given the project's `packaging/deb` directory, which holds what differs between projects |
 | `third-party-notices.py` | Writes `THIRD-PARTY-NOTICES`, the notices a package owes the Rust crates compiled into it: see below |
 | `release.sh` | Publishes the packages as a GitHub release, for `make publish-release`: see below |
@@ -402,8 +403,18 @@ on Ubuntu 22.04 and later, Debian 12 and a current Fedora:
 
 ```sh
 make portable-packages             # build/packages, as make packages
+make lint-packages                 # glibc 2.35 at most, among the checks
 PORTABLE_REBUILD=1 make portable-packages   # the image made again
 ```
+
+`make lint-packages` and `make publish-release` read every ELF file in
+the packages, with `glibc-check.sh`, for the glibc versions it needs, and
+fail on any newer than `PACKAGE_GLIBC`, 2.35 unless a project says
+otherwise. That catches packages built on this system with `make
+packages`, and a portable build that took a file Cargo built on the host,
+as happens when a Makefile ignores `CARGO_TARGET_DIR`: either installs
+here and fails on an older system. `PACKAGE_GLIBC` moves with the
+Containerfile's `FROM` line.
 
 The image, `tcs-portable-build`, is built from `packaging/portable/Containerfile`
 the first time, and again whenever the Containerfile changes, the image

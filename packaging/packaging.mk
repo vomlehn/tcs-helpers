@@ -18,7 +18,7 @@
 #                  build both on Ubuntu 22.04, in a container, so that
 #                  they install on systems as old as that
 #   lint-packages  check what packages built with lintian, rpmlint and
-#                  shellcheck
+#                  shellcheck, and for a C library newer than PACKAGE_GLIBC
 #   links          link the installed programs into LINKDIR; unlinks
 #                  removes the links
 #   publish-release
@@ -47,6 +47,8 @@
 #   STAGE_VARS     more variables the stage's install-files is given
 #   RPM_DEFINES    more --define options for rpmbuild, as the specs need
 #   LINT_SCRIPTS   more shell scripts for lint-packages to check
+#   PACKAGE_GLIBC  the newest glibc a packaged file may need, by default
+#                  2.35, the portable build's
 #   RELEASE_ATTRIBUTION  the attributions, from tcs-helpers'
 #                  packaging/attribution, that a licence of something
 #                  compiled into the packages asks to be shown where they
@@ -205,7 +207,11 @@ packages: deb rpm		## Build both; STRIP=0 leaves them unstripped
 # system, so that they install on systems as old as that: a program needs
 # a C library at least as new as the one it was built against. See
 # portable/portable.sh, which says what is mounted and where Cargo builds.
-# publish-release builds a release's packages this way.
+# publish-release builds a release's packages this way. PACKAGE_GLIBC is
+# that system's glibc, the newest a packaged file may need, which
+# lint-packages and publish-release hold the packages to with
+# glibc-check.sh: it moves with the Containerfile's FROM line.
+PACKAGE_GLIBC ?= 2.35
 .PHONY: portable-packages
 portable-packages: tcs-helpers	## Build both on Ubuntu 22.04, for older systems
 	$(TCS_HELPERS)/packaging/portable/portable.sh $(CURDIR) packages \
@@ -213,7 +219,8 @@ portable-packages: tcs-helpers	## Build both on Ubuntu 22.04, for older systems
 
 # Check the packages `make packages` built, and the shell scripts they run
 # or install, with lintian, rpmlint and shellcheck, any of which is skipped
-# in a line if it is not installed: see lint-packages.sh. rpmlint is given
+# in a line if it is not installed, and that nothing in them needs a C
+# library newer than PACKAGE_GLIBC: see lint-packages.sh. rpmlint is given
 # packaging/rpm/rpmlint.toml, which says why each finding it accepts is
 # intended; each .deb carries its own lintian overrides. The links scripts
 # and the profile.d hooks are checked as the stage has them, with their
@@ -222,7 +229,7 @@ portable-packages: tcs-helpers	## Build both on Ubuntu 22.04, for older systems
 .PHONY: lint-packages
 lint-packages: tcs-helpers	## Lint the packages and their shell scripts
 	$(TCS_HELPERS)/packaging/lint-packages.sh packaging/rpm/rpmlint.toml \
-		$(wildcard $(DEB_FILES) $(RPM_FILES)) \
+		$(PACKAGE_GLIBC) $(wildcard $(DEB_FILES) $(RPM_FILES)) \
 		-- $(wildcard $(STAGE)/*/opt/tcs/sbin/*-links \
 			$(STAGE)/*/etc/profile.d/*.sh) \
 		$(wildcard $(foreach script,preinst postinst prerm postrm, \
@@ -296,7 +303,7 @@ publish-release: tcs-helpers	## Build packages and publish a GitHub release
 	$(MAKE) --no-print-directory $(RELEASE_BUILD)
 	RELEASE_FLAGS='$(RELEASE_FLAGS)' $(TCS_HELPERS)/packaging/release.sh \
 		'$(RELEASE_TAG)' '$(RELEASE_NOTES)' '$(RELEASE_ATTRIBUTION)' \
-		$(DEB_FILES) -- $(RPM_FILES)
+		'$(PACKAGE_GLIBC)' $(DEB_FILES) -- $(RPM_FILES)
 
 # Link the installed programs into LINKDIR, which every environment
 # searches, or take those links away, with the <package>-links script the
