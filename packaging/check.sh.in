@@ -1,0 +1,238 @@
+#!/bin/sh
+# @PACKAGE@'s installation check: tests that @PACKAGE@'s programs were
+# installed whole and work, with a few small, fast feature checks.
+#
+#   @PREFIX@/libexec/check/@PACKAGE@ [--prefix DIR]
+#
+# Run it as anyone, after installing the package: it needs no root, no
+# network and no display, and changes nothing outside a temporary directory
+# of its own, which it removes. --prefix DIR checks the programs in DIR/bin
+# rather than in @PREFIX@/bin, as for a package's files installed into a
+# staging directory.
+#
+# Each check prints one line, "ok: <program> <what was checked>" or
+# "FAIL: <program> <what was checked>: <what went wrong>", the latter
+# followed by the program's last lines of output, indented; then a summary.
+# Every check runs, whatever came before it, so that one run shows every
+# failure. Exits 0 if every check passed, 1 if any failed, and 2 for a
+# usage mistake or a program that is not installed.
+#
+# Made at package build by tcs-helpers' packaging/make-check.sh from
+# packaging/check.sh.in and the package's own fragment, which defines one
+# function for each program, check_<program> with any "-" in the name made
+# "_", calling the check functions below. The fragment comes next to last,
+# where @CHECKS@ is.
+#
+# shellcheck disable=SC2329
+# (Kept off for the whole script because shellcheck cannot see that a
+# function is used when it is called through a name made at run time, as
+# each check_<program> is, or only from a fragment, as the check functions
+# can be: it would call every one of them unused.)
+set -eu
+
+# The package and its programs, written in when the package was built.
+PACKAGE="@PACKAGE@"
+PROGRAMS="@PROGRAMS@"
+
+# How long, in seconds, a check may take before it is stopped and failed:
+# every check is meant to finish in well under a second, so this is only
+# for a program that hangs. TCS_CHECK_LIMIT changes it, for testing.
+LIMIT=${TCS_CHECK_LIMIT:-10}
+
+# How many of the program's last lines of output a failure shows.
+SHOWN=10
+
+usage() {
+	echo "usage: $PACKAGE [--prefix DIR]"
+	echo "  Checks that $PACKAGE's programs ($PROGRAMS) are installed"
+	echo "  in @PREFIX@/bin, or DIR/bin, and work."
+}
+
+prefix=@PREFIX@
+while [ $# -gt 0 ]; do
+	case $1 in
+	--prefix)
+		if [ $# -lt 2 ]; then
+			usage >&2
+			exit 2
+		fi
+		prefix=$2
+		shift
+		;;
+	--help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	shift
+done
+bin=$prefix/bin
+
+# Every program is looked for before anything runs: one that is missing is
+# an installation that went wrong, not a check that failed.
+missing=0
+for name in $PROGRAMS; do
+	if [ ! -x "$bin/$name" ]; then
+		echo "FAIL: $name installed: $bin/$name is missing or not" \
+		     "executable: install $PACKAGE again" >&2
+		missing=1
+	fi
+done
+if [ "$missing" = 1 ]; then
+	exit 2
+fi
+
+# The checks run in a directory of their own, which is also their HOME and
+# every XDG directory, so that nothing the person keeps is read or changed;
+# with no display named, so that nothing can open a window.
+work=$(mktemp -d -t "$PACKAGE-check.XXXXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 2' HUP INT TERM
+mkdir "$work/run" "$work/home"
+cd "$work/run"
+HOME=$work/home
+XDG_CONFIG_HOME=$work/home/.config
+XDG_DATA_HOME=$work/home/.local/share
+XDG_CACHE_HOME=$work/home/.cache
+XDG_STATE_HOME=$work/home/.local/state
+export HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
+unset DISPLAY WAYLAND_DISPLAY
+
+# The files the fragment's checks write and read: inputs it makes, which
+# its checks then name by their paths in $files.
+files=$work/files
+mkdir "$files"
+
+passed=0
+failed=0
+
+# Runs an installed program with arguments, under the time limit, with no
+# input, keeping what it writes to stdout and stderr in $work/out.
+#
+#   run PROGRAM ARG...
+#
+# Returns the program's exit status, 124 if the limit stopped it.
+run() {
+	program=$1
+	shift
+	status=0
+	timeout -k 2 "$LIMIT" "$bin/$program" "$@" \
+		< /dev/null > "$work/out" 2>&1 || status=$?
+	return "$status"
+}
+
+# Records a check that passed.
+#
+#   pass PROGRAM WHAT
+pass() {
+	echo "ok: $1 $2"
+	passed=$((passed + 1))
+}
+
+# Records a check that failed, with the program's last lines of output.
+#
+#   fail PROGRAM WHAT WHY
+fail() {
+	echo "FAIL: $1 $2: $3"
+	tail -n "$SHOWN" "$work/out" | sed 's/^/    /'
+	failed=$((failed + 1))
+}
+
+# Says why a program's exit status is a failure.
+#
+#   why STATUS
+why() {
+	if [ "$1" = 124 ]; then
+		echo "took longer than $LIMIT seconds"
+	else
+		echo "exited with status $1"
+	fi
+}
+
+# Checks that a program succeeds.
+#
+#   check PROGRAM WHAT ARG...
+check() {
+	program=$1
+	what=$2
+	shift 2
+	status=0
+	run "$program" "$@" || status=$?
+	if [ "$status" = 0 ]; then
+		pass "$program" "$what"
+	else
+		fail "$program" "$what" "$(why "$status")"
+	fi
+}
+
+# Checks that a program succeeds and writes TEXT, to stdout or stderr.
+#
+#   check_output PROGRAM WHAT TEXT ARG...
+check_output() {
+	program=$1
+	what=$2
+	text=$3
+	shift 3
+	status=0
+	run "$program" "$@" || status=$?
+	if [ "$status" != 0 ]; then
+		fail "$program" "$what" "$(why "$status")"
+	elif ! grep -qF -- "$text" "$work/out"; then
+		fail "$program" "$what" "it did not write \"$text\""
+	else
+		pass "$program" "$what"
+	fi
+}
+
+# Checks that a program refuses, exiting with a status other than 0 within
+# the limit, and says why with TEXT, to stdout or stderr.
+#
+#   check_refusal PROGRAM WHAT TEXT ARG...
+check_refusal() {
+	program=$1
+	what=$2
+	text=$3
+	shift 3
+	status=0
+	run "$program" "$@" || status=$?
+	if [ "$status" = 0 ]; then
+		fail "$program" "$what" "it succeeded, where it should refuse"
+	elif [ "$status" = 124 ]; then
+		fail "$program" "$what" "$(why "$status")"
+	elif ! grep -qF -- "$text" "$work/out"; then
+		fail "$program" "$what" "it did not write \"$text\""
+	else
+		pass "$program" "$what"
+	fi
+}
+
+# Checks that a file a program was to write is there and not empty.
+#
+#   check_file PROGRAM WHAT FILE
+check_file() {
+	: > "$work/out"
+	if [ -s "$3" ]; then
+		pass "$1" "$2"
+	else
+		fail "$1" "$2" "it did not write $3"
+	fi
+}
+
+# The package's own checks.
+@CHECKS@
+
+for name in $PROGRAMS; do
+	"check_$(echo "$name" | tr - _)"
+done
+
+total=$((passed + failed))
+if [ "$failed" = 0 ]; then
+	echo "$PACKAGE: all $total checks passed"
+	exit 0
+fi
+echo "$PACKAGE: $failed of $total checks failed"
+exit 1

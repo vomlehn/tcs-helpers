@@ -76,8 +76,8 @@ The TCS projects already use it. To make a new project use it:
 
 A project's packaging -- `make install`, `make uninstall`, `make
 install-files`, `make uninstall-files`, `make stage`, `make deb`, `make
-rpm`, `make packages`, `make lint-packages`, `make links` and `make
-unlinks` -- runs what it needs from the checkout. All but `make
+rpm`, `make packages`, `make lint-packages`, `make links`, `make
+unlinks`, `make check-stage` and `make check-installed` -- runs what it needs from the checkout. All but `make
 install-files` and `make uninstall-files`, which copy the project's own
 files into place, are the rules in `packaging/packaging.mk`, which the
 project's Makefile includes after saying what its packages are:
@@ -107,6 +107,10 @@ lint-packages: tcs-helpers
 links: tcs-helpers
 .PHONY: unlinks
 unlinks: tcs-helpers
+.PHONY: check-stage
+check-stage: tcs-helpers
+.PHONY: check-installed
+check-installed: tcs-helpers
 endif
 ```
 
@@ -133,7 +137,7 @@ What the projects use from `packaging/`:
 
 | File | What it does |
 |---|---|
-| `packaging.mk` | The make rules for `install`, `uninstall`, `stage`, `deb`, `rpm`, `packages`, `lint-packages`, `links` and `unlinks`, which a project's Makefile includes |
+| `packaging.mk` | The make rules for `install`, `uninstall`, `stage`, `deb`, `rpm`, `packages`, `lint-packages`, `links`, `unlinks`, `check-stage` and `check-installed`, which a project's Makefile includes |
 | `install-packages.sh` | Installs the packages `make packages` built, or removes them, with this system's installer, for `make install` and `make uninstall` |
 | `build-deb.sh` | Builds a package's .deb from its stage, for `make deb`, from the control file and maintainer scripts in the project's `packaging/deb/<package>/DEBIAN` |
 | `lint-packages.sh` | Runs lintian, rpmlint and shellcheck on what `make packages` built, and `glibc-check.sh`, for `make lint-packages` |
@@ -145,6 +149,8 @@ What the projects use from `packaging/`:
 | `cite.sh` | Brings a project's `CITATION.cff` to a release, its version and date, and commits and pushes it; `release.sh` runs it once a release is published: see below |
 | `attribution/` | The attributions a licence asks to be shown where packages are downloaded, which `make publish-release` adds to a release's notes |
 | `links.sh.in` | The template of each package's `<package>-links` script, which links its programs into `/usr/local/bin` |
+| `check.sh.in` | The template of each package's installation check, `/opt/tcs/libexec/check/<package>`: see [Installation checks](#installation-checks) |
+| `make-check.sh` | Makes a package's installation check from `check.sh.in` and the package's fragment of checks |
 | `install-tools.sh` | The body of every project's `bin/install-tools`, which `make install-tools` runs: it installs, with apt-get or dnf, what the project's script says it needs, and says what it cannot install |
 | `make-releases.sh` | Creates a GitHub release, with its notes from `docs/release-notes`, for each version of a project that has a tag and no release yet; a project's `bin/make-releases` runs it |
 
@@ -324,6 +330,59 @@ from, and which a developer can use to install without a package. `make
 uninstall-files` removes that copy. `make install` and `make uninstall`
 take no `DESTDIR` or `PREFIX`, the packages going under `/opt/tcs`, and
 stop, naming `install-files`, if given either.
+
+## Installation checks
+
+Every package with programs installs a small, fast script that tests
+them, `/opt/tcs/libexec/check/<package>`, which anyone can run after
+installing it, with no root, network or display:
+
+```sh
+/opt/tcs/libexec/check/tcs-xtce        # after installing tcs-xtce
+make check-installed                   # every package of a project
+make check-stage                       # the same, on the staged files
+```
+
+It is kept out of `/opt/tcs/bin`, which is on every login's `PATH`,
+since nobody needs it there. Each check prints one line, `ok: <program>
+<what>` or `FAIL: <program> <what>: <why>` followed by the program's
+last lines of output, and the script ends with a summary. Every check
+runs, whatever failed before it, so that one run shows every failure;
+one that takes over 10 seconds is stopped and failed. The script exits 0
+if every check passed, 1 if any failed, and 2 for a usage mistake or a
+program that is not installed. `--prefix DIR` checks the programs in
+`DIR/bin` instead, which is how `make check-stage` checks the stages.
+The checks run in a temporary directory, which is also their `HOME` and
+every XDG directory, with `DISPLAY` and `WAYLAND_DISPLAY` unset, and the
+directory is removed at the end.
+
+A project makes the script in its `install-files` with `MAKE_CHECK`,
+from `check.sh.in` and a fragment of its own:
+
+```make
+$(MAKE_CHECK) tcs-xtce $(PREFIX) "tcs-xtce xtce-digest tcs-xtcee" \
+	packaging/check/tcs-xtce.sh \
+	$(DESTDIR)$(PREFIX)/libexec/check/tcs-xtce
+```
+
+The fragment defines a function for each program, `check_<program>`
+with any `-` made `_`, and `make-check.sh` refuses a fragment that
+leaves one out. The functions call these, each running the installed
+program with the arguments given, in the checks' own directory:
+
+| Function | Passes when |
+|---|---|
+| `check PROGRAM WHAT ARG...` | the program exits 0 |
+| `check_output PROGRAM WHAT TEXT ARG...` | it exits 0 and writes `TEXT` |
+| `check_refusal PROGRAM WHAT TEXT ARG...` | it exits non-zero and writes `TEXT` |
+| `check_file PROGRAM WHAT FILE` | `FILE`, which a check made it write, is there and not empty |
+
+Table: The checks a fragment calls
+
+A fragment writes the inputs its checks need into `$files`, a directory
+of the checks' own, with here-documents. `make check-stage` fails a
+package that installs programs in `bin` without a check, and `make
+lint-packages` runs shellcheck on every check it finds in the stages.
 
 ## Third-party notices
 
@@ -727,8 +786,11 @@ together once `make hooks` has been run here.
 - `bin/rust-current --self-test`, which holds its reading of `rustup
   check` to what rustup writes;
 - a compile of `third-party-notices.py`;
-- shellcheck on every script, and on `links.sh.in` with its placeholders
-  filled in;
+- shellcheck on every script, and on `links.sh.in` and `check.sh.in`
+  with their placeholders filled in;
+- `packaging/test-check.sh`, which makes installation checks with
+  `make-check.sh` and runs them on stand-in programs that pass, fail and
+  hang, holding their output and exit status to what is promised;
 - `packaging/test-install-packages.sh`, which runs `install-packages.sh`
   against os-release files and stand-in installers of its own and checks
   the command it would have run on each system. `install-packages.sh`

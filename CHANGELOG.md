@@ -9,6 +9,20 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.20.0] - 2026-12-11
+
+### Added
+
+- Installation checks: `packaging/check.sh.in`, the template of the
+  script each package with programs installs as
+  `/opt/tcs/libexec/check/<package>`, which tests its programs in a few
+  seconds with no root, network or display; `packaging/make-check.sh`,
+  which a project's install-files runs, as `MAKE_CHECK`, to make it from
+  the template and the package's own checks; and packaging.mk's
+  `check-stage` and `check-installed`, which run the checks on the
+  stages or the installed packages. `make lint-packages` runs shellcheck
+  on the checks, and `make check` runs `packaging/test-check.sh`.
+
 ## [0.19.0] - 2026-12-10
 
 ### Added

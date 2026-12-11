@@ -21,6 +21,14 @@
 #                  shellcheck, and for a C library newer than PACKAGE_GLIBC
 #   links          link the installed programs into LINKDIR; unlinks
 #                  removes the links
+#   check-stage    stage the packages and run each one's installation
+#                  check on its stage
+#   check-installed
+#                  run each installed package's installation check
+#   check-stage    stage the packages and run each one's installation
+#                  check on its stage
+#   check-installed
+#                  run each installed package's installation check
 #   publish-release
 #                  build the packages and publish them as the GitHub
 #                  release of RELEASE_TAG, with the notes in
@@ -59,6 +67,20 @@
 #
 #   $(THIRD_PARTY_NOTICES) <workspace> <output> <package> [<crate>...]
 #
+# and MAKE_CHECK, make-check.sh, which a project's install-files runs to
+# write the installation check of each package with programs, into
+# $(PREFIX)/libexec/check/<package>, from check.sh.in and the package's
+# fragment of checks:
+#
+#   $(MAKE_CHECK) <package> $(PREFIX) "<program>..." <fragment> <output>
+#
+# and MAKE_CHECK, make-check.sh, which a project's install-files runs to
+# write the installation check of each package with programs, into
+# $(PREFIX)/libexec/check/<package>, from check.sh.in and the package's
+# fragment of checks:
+#
+#   $(MAKE_CHECK) <package> $(PREFIX) "<program>..." <fragment> <output>
+#
 # A project keeps what differs between projects in its packaging directory:
 # packaging/deb/<package>/DEBIAN, with the control file and maintainer
 # scripts build-deb.sh takes, packaging/deb/<package>/lintian-overrides and
@@ -79,6 +101,7 @@
 
 TCS_SOURCE   ?= $(firstword $(PACKAGES))
 THIRD_PARTY_NOTICES := $(TCS_HELPERS)/packaging/third-party-notices.py
+MAKE_CHECK := $(TCS_HELPERS)/packaging/make-check.sh
 # install-files, the project's own copy of its files into DESTDIR, rather
 # than install, which builds the packages from the stage and so would
 # stage again for ever.
@@ -231,6 +254,7 @@ lint-packages: tcs-helpers	## Lint the packages and their shell scripts
 	$(TCS_HELPERS)/packaging/lint-packages.sh packaging/rpm/rpmlint.toml \
 		$(PACKAGE_GLIBC) $(wildcard $(DEB_FILES) $(RPM_FILES)) \
 		-- $(wildcard $(STAGE)/*/opt/tcs/sbin/*-links \
+			$(STAGE)/*/opt/tcs/libexec/check/* \
 			$(STAGE)/*/etc/profile.d/*.sh) \
 		$(wildcard $(foreach script,preinst postinst prerm postrm, \
 			packaging/deb/*/DEBIAN/$(script))) \
@@ -323,3 +347,38 @@ unlinks:			## Remove the links `make links` made
 		$(DESTDIR)$(PREFIX)/sbin/$$package-links --remove \
 			--dir $(LINKDIR) || exit 1; \
 	done
+
+# Stage the packages and run each one's installation check, which
+# install-files made with MAKE_CHECK, on the programs in its stage, as a
+# packaging job does before it publishes anything. A package with programs
+# and no check fails: the check is how an installation is known to work.
+# One without programs has nothing to check.
+.PHONY: check-stage
+check-stage: stage		## Run each staged package's installation check
+	status=0; \
+	for package in $(PACKAGES); do \
+		root=$(STAGE)/$$package/opt/tcs; \
+		check=$$root/libexec/check/$$package; \
+		if [ -x "$$check" ]; then \
+			"$$check" --prefix "$$root" || status=1; \
+		elif [ -n "$$(ls "$$root/bin" 2>/dev/null)" ]; then \
+			echo "$$package installs programs in bin, and no" \
+				"installation check in $$check: make one with" \
+				"MAKE_CHECK in install-files"; \
+			status=1; \
+		fi; \
+	done; \
+	exit $$status
+
+# Run each installed package's installation check, after make install:
+# the checks check-stage runs on the stages.
+.PHONY: check-installed
+check-installed:		## Run each installed package's installation check
+	status=0; \
+	for package in $(PACKAGES); do \
+		check=/opt/tcs/libexec/check/$$package; \
+		if [ -x "$$check" ]; then \
+			"$$check" || status=1; \
+		fi; \
+	done; \
+	exit $$status

@@ -51,13 +51,19 @@ check:
 		packaging/debian-files.sh packaging/build-deb.sh \
 		packaging/install-packages.sh packaging/glibc-check.sh \
 		packaging/test-install-packages.sh packaging/release.sh \
-		packaging/install-tools.sh packaging/make-releases.sh
+		packaging/install-tools.sh packaging/make-releases.sh \
+		packaging/make-check.sh packaging/test-check.sh
 	packaging/test-install-packages.sh
+	packaging/test-check.sh
 	python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), \
 		sys.argv[1], "exec")' packaging/third-party-notices.py
 	sed -e 's|@PACKAGE@|example|g' -e 's|@PREFIX@|/opt/tcs|g' \
 		-e 's|@PROGRAMS@|example|g' packaging/links.sh.in \
 		| shellcheck -s sh -
+	sed -e 's|@PACKAGE@|example|g' -e 's|@PREFIX@|/opt/tcs|g' \
+		-e 's|@PROGRAMS@|example|g' \
+		-e 's|^@CHECKS@$$|check_example() { check example runs; }|' \
+		packaging/check.sh.in | shellcheck -s sh -
 	@echo "shellcheck found nothing"
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
