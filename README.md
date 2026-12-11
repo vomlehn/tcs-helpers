@@ -379,8 +379,9 @@ program with the arguments given, in the checks' own directory:
 
 Table: The checks a fragment calls
 
-A fragment writes the inputs its checks need into `$files`, a directory
-of the checks' own, with here-documents. `make check-stage` fails a
+A check the table has no function for calls `pass PROGRAM WHAT` or
+`fail PROGRAM WHAT WHY` itself. A fragment writes the inputs its checks
+need into `$files`, a directory of the checks' own, with here-documents. `make check-stage` fails a
 package that installs programs in `bin` without a check, and `make
 lint-packages` runs shellcheck on every check it finds in the stages.
 

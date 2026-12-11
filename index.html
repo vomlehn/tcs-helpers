@@ -851,7 +851,9 @@ empty</td>
 </tr>
 </tbody>
 </table>
-<p>A fragment writes the inputs its checks need into
+<p>A check the table has no function for calls
+<code>pass PROGRAM WHAT</code> or <code>fail PROGRAM WHAT WHY</code>
+itself. A fragment writes the inputs its checks need into
 <code>$files</code>, a directory of the checks’ own, with
 here-documents. <code>make check-stage</code> fails a package that
 installs programs in <code>bin</code> without a check, and

@@ -125,7 +125,8 @@ run() {
 	return "$status"
 }
 
-# Records a check that passed.
+# Records a check that passed, for a fragment's own checks as well as
+# the functions below.
 #
 #   pass PROGRAM WHAT
 pass() {
@@ -133,7 +134,8 @@ pass() {
 	passed=$((passed + 1))
 }
 
-# Records a check that failed, with the program's last lines of output.
+# Records a check that failed, with the program's last lines of output,
+# for a fragment's own checks as well as the functions below.
 #
 #   fail PROGRAM WHAT WHY
 fail() {
