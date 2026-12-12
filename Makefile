@@ -35,8 +35,9 @@ help:
 # the one a web server gives for the directory, with pandoc's --standalone
 # giving it a head and a title: README.md's own first heading, made the
 # page's title, with a table of contents under it.
-index.html: README.md
+index.html: README.md pages/pandoc-head.html
 	pandoc --standalone --shift-heading-level-by=-1 --toc --toc-depth=3 \
+		--include-in-header=pages/pandoc-head.html \
 		--metadata toc-title=Contents --metadata pagetitle=tcs-helpers \
 		README.md -o index.html
 
