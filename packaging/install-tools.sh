@@ -5,7 +5,7 @@
 # says what the project needs and then reads this with `.`; it is not run
 # on its own.
 #
-#   bin/install-tools [--dry-run] [--no-packaging]
+#   bin/install-tools [--dry-run] [--no-packaging] [PROJECT_OPTIONS]
 #
 # What the project's script sets before reading this, each a list of words
 # where it is a list:
@@ -27,6 +27,10 @@
 #   DNF_PACKAGING    the same as Fedora's and Red Hat's
 #   DEVICES          the device files its tests open, which no package
 #                    gives a user, such as /dev/kvm; may be left unset
+#   PROJECT_OPTIONS  the options the project's script takes itself, and
+#                    takes out of its arguments before reading this, as
+#                    the usage line shows them, such as
+#                    "[--kernel-dummies]"; may be left unset
 #
 # The project's tools are installed with the system's own package manager,
 # under sudo unless this is run as root, as in a container: apt-get on
@@ -54,9 +58,10 @@
 dry_run=0
 packaging=1
 
-# Prints how to call this command.
+# Prints how to call this command, with the project's own options.
 usage() {
-	echo "usage: bin/install-tools [--dry-run] [--no-packaging]"
+	echo "usage: bin/install-tools [--dry-run] [--no-packaging]" \
+		"${PROJECT_OPTIONS:-}" | sed 's/ *$//'
 }
 
 # Says what is being done, and does it unless this is a dry run.
@@ -137,6 +142,9 @@ while [ $# -gt 0 ]; do
 		exit 0
 		;;
 	*)
+		echo "install-tools: $1 is not an option of" \
+			"bin/install-tools: give only those the line below" \
+			"shows, or --help" >&2
 		usage >&2
 		exit 2
 		;;

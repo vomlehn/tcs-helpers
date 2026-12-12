@@ -70,10 +70,11 @@ check:
 		bin/mkuinput bin/mkvcan bin/rmgpio bin/rmi2c bin/rmiio \
 		bin/rmuinput bin/rmvcan tests/kernel-dummies-guard.sh \
 		packaging/never-packaged.sh tests/never-packaged.sh
-	shellcheck bin/kernel-dummies-guard
+	shellcheck bin/kernel-dummies-guard tests/install-tools-usage.sh
 	@echo "shellcheck found nothing"
 	tests/kernel-dummies-guard.sh
 	tests/never-packaged.sh
+	tests/install-tools-usage.sh
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
 	python3 -I bin/release-set --self-test
