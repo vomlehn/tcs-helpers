@@ -9,6 +9,26 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.21.0] - 2026-12-12
+
+### Added
+
+- Kernel dummy devices: `bin/mk-kernel-dummies`, `bin/rm-kernel-dummies`
+  and the `mk` and `rm` script for each kind -- CAN, GPIO, I2C, IIO and
+  uinput -- moved here from tcspecial's `bin/`, so that they are never
+  installed or packaged, and `bin/kernel-dummies-guard`, which each
+  sources first: it refuses a set anyone but its owner can read, write or
+  run, and a machine that is not a virtual machine unless
+  `--on-this-host` comes first. `tests/kernel-dummies-guard.sh`, run by
+  `make check`, tests it.
+- `packaging/never-packaged.sh`, run by `lint-packages.sh`: refuses a
+  package that holds any of those scripts. `tests/never-packaged.sh`, run
+  by `make check`, tests it.
+- `install-tools.sh`: `DEVICES`, the device files a project's tests open,
+  which no package gives a user, such as `/dev/kvm`. One that is missing,
+  or that whoever runs it cannot open, is said, with the group to join;
+  neither fails the run.
+
 ## [0.20.0] - 2026-12-11
 
 ### Added

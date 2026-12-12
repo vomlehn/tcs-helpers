@@ -93,6 +93,10 @@ echo "Checking the C library the packages' programs need..."
 # shellcheck disable=SC2086 # One package per word.
 "$here/glibc-check.sh" "$glibc" $debs $rpms || status=1
 
+echo "Checking that no package holds the kernel dummy-device scripts..."
+# shellcheck disable=SC2086 # One package per word.
+"$here/never-packaged.sh" $debs $rpms || status=1
+
 if ! command -v shellcheck > /dev/null 2>&1; then
 	echo "shellcheck is not installed, so the scripts were not checked"
 else

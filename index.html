@@ -283,6 +283,8 @@ id="toc-naming-and-tagging-the-set">Naming and tagging the set</a></li>
 <li><a href="#moving-the-set" id="toc-moving-the-set">Moving the
 set</a></li>
 </ul></li>
+<li><a href="#kernel-dummy-devices" id="toc-kernel-dummy-devices">Kernel
+dummy devices</a></li>
 <li><a href="#troubleshooting"
 id="toc-troubleshooting">Troubleshooting</a></li>
 <li><a href="#uninstalling" id="toc-uninstalling">Uninstalling</a></li>
@@ -345,6 +347,13 @@ project</td>
 <td><code>bin/release-set</code></td>
 <td>Holds a project to the versions of the release set</td>
 <td><a href="#the-release-set">The release set</a></td>
+</tr>
+<tr>
+<td><code>bin/mk-kernel-dummies</code>,
+<code>bin/rm-kernel-dummies</code></td>
+<td>Make and remove the kernel’s dummy devices tests and examples fly
+tcspecial against</td>
+<td><a href="#kernel-dummy-devices">Kernel dummy devices</a></td>
 </tr>
 <tr>
 <td><code>packaging/</code></td>
@@ -1161,6 +1170,74 @@ run <code>make whole-set</code> in each against the others’ checkouts;
 then run the full test pass on the set, and publish it. The pre-commit
 hook runs <code>make release-set</code> when a commit changes a Cargo
 manifest or lock file or a <code>pyproject.toml</code>.</p>
+<h1 id="kernel-dummy-devices">Kernel dummy devices</h1>
+<p>A dummy device is one the kernel makes under a real device’s name,
+with no hardware behind it: a virtual CAN bus (<code>vcan</code>), a
+GPIO chip (<code>gpio-sim</code>), an I2C bus (<code>i2c-stub</code>),
+an IIO sensor (<code>iio_dummy</code>), and the uinput device tcs-sim
+makes input devices through. tcspecial’s tests and examples fly it
+against them. The scripts that make and remove them are here:</p>
+<table>
+<caption>The scripts for the kernel’s dummy devices</caption>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Script</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bin/mk-kernel-dummies [kinds]</code></td>
+<td>Makes the dummy devices named – <code>can</code>, <code>gpio</code>,
+<code>i2c</code>, <code>iio</code>, <code>uinput</code>, or
+<code>all</code> that this kernel can make – and gives them to the user
+who ran it; with none named, <code>can gpio i2c uinput</code></td>
+</tr>
+<tr>
+<td><code>bin/rm-kernel-dummies [kinds]</code></td>
+<td>Removes what <code>mk-kernel-dummies</code> made</td>
+</tr>
+<tr>
+<td><code>bin/mkvcan</code>, <code>bin/mkgpio</code>,
+<code>bin/mki2c</code>, <code>bin/mkiio</code>,
+<code>bin/mkuinput</code> and an <code>rm</code> for each</td>
+<td>Make or remove one kind, which the two above run</td>
+</tr>
+<tr>
+<td><code>bin/kernel-dummies-guard</code></td>
+<td>The checks every one of them makes first, sourced by each</td>
+</tr>
+</tbody>
+</table>
+<p>They load kernel modules and make devices as root, so:</p>
+<ol type="1">
+<li><p><strong>They are never installed</strong>, by a project’s
+<code>make install</code> or in any package: they are run from this
+checkout only. <code>packaging/never-packaged.sh</code>, which
+<code>lint-packages.sh</code> runs, refuses a package that holds any of
+them.</p></li>
+<li><p><strong>They are their owner’s alone.</strong> Each refuses to
+run while any file of the set can be read, written or run by anyone but
+its owner, which a checkout leaves them, and says what to run:</p>
+<div class="sourceCode" id="cb22"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkuinput mkvcan <span class="dt">\</span></span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    rmgpio rmi2c rmiio rmuinput rmvcan uinput-rule</span></code></pre></div></li>
+<li><p><strong>They run in a virtual machine.</strong> Tests make their
+dummy devices in a throwaway virtual machine, where root is that
+machine’s own: tcspecial’s <code>make kernel-dummies-test</code> does.
+On a machine that is not a virtual machine they refuse, unless
+<code>--on-this-host</code> comes first, for an example flown on a
+desk:</p>
+<div class="sourceCode" id="cb23"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/mk-kernel-dummies <span class="at">--on-this-host</span> gpio</span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/rm-kernel-dummies <span class="at">--on-this-host</span> gpio</span></code></pre></div>
+<p>Nothing made survives a reboot.</p></li>
+</ol>
 <h1 id="troubleshooting">Troubleshooting</h1>
 <p>Each message below is what a tool says, word for word but for the
 paths and versions, followed by what to do.</p>
@@ -1230,8 +1307,8 @@ again.</p></li>
 <h1 id="uninstalling">Uninstalling</h1>
 <p>Since nothing is installed, removing tcs-helpers is removing its
 checkout:</p>
-<div class="sourceCode" id="cb22"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
+<div class="sourceCode" id="cb24"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
 <p>The projects then cannot build their packages until it is cloned
 again; everything else they do – building, testing, their own
 documentation – does not use it.</p>
@@ -1240,9 +1317,9 @@ documentation – does not use it.</p>
 in <code>~/bin</code> and an empty <code>~/lib/tcs-helpers</code>. On a
 machine where that was done, remove them before removing the
 checkout:</p>
-<div class="sourceCode" id="cb23"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>That removes <code>~/bin/tcs-helpers</code> and
 <code>~/lib/tcs-helpers</code>, or the same under the
 <code>PREFIX</code>, <code>BINDIR</code> and <code>DATADIR</code> that
@@ -1265,6 +1342,14 @@ of <code>rustup check</code> to what rustup writes;</li>
 <li>a compile of <code>third-party-notices.py</code>;</li>
 <li>shellcheck on every script, and on <code>links.sh.in</code> and
 <code>check.sh.in</code> with their placeholders filled in;</li>
+<li><code>tests/kernel-dummies-guard.sh</code>, which holds
+<code>kernel-dummies-guard</code> to refusing a set others can use and a
+machine that is not virtual without <code>--on-this-host</code>, with
+stand-ins for <code>sudo</code> and
+<code>systemd-detect-virt</code>;</li>
+<li><code>tests/never-packaged.sh</code>, which holds
+<code>never-packaged.sh</code> to refusing a .deb that holds one of
+those scripts, and passing one that does not;</li>
 <li><code>packaging/test-check.sh</code>, which makes installation
 checks with <code>make-check.sh</code> and runs them on stand-in
 programs that pass, fail and hang, holding their output and exit status

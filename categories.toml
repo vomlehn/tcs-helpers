@@ -4,3 +4,4 @@
 
 [categories]
 infrastructure = ["bin", "githooks", "packaging", "pages"]
+verification-tools = ["tests"]

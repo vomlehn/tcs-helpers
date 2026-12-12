@@ -25,6 +25,8 @@
 #   APT_PACKAGING    what only make packages and make lint-packages need,
 #                    as Debian's and Ubuntu's packages
 #   DNF_PACKAGING    the same as Fedora's and Red Hat's
+#   DEVICES          the device files its tests open, which no package
+#                    gives a user, such as /dev/kvm; may be left unset
 #
 # The project's tools are installed with the system's own package manager,
 # under sudo unless this is run as root, as in a container: apt-get on
@@ -38,8 +40,11 @@
 # none; --no-packaging leaves out the tools only `make packages` and `make
 # lint-packages` need.
 #
-# What it cannot install it says: a Rust or a Python too old, and the
-# checkouts the checks need beside the project.
+# What it cannot install it says: a Rust or a Python too old, the
+# checkouts the checks need beside the project, and a device in DEVICES
+# that whoever runs this cannot open, with the group to join. The last is
+# said and is no failure: a container that has no such device still builds
+# and runs every other test.
 
 # The settings are the project script's, set before this is read.
 # shellcheck disable=SC2154
@@ -202,6 +207,20 @@ if [ "$kind" = apt ]; then
 		command -v "$tool" > /dev/null 2>&1 || run pipx install "$tool"
 	done
 fi
+
+# The devices the tests open, which no package gives a user, said in a dry
+# run too.
+for path in ${DEVICES:-}; do
+	if [ ! -e "$path" ]; then
+		echo "install-tools: $PROJECT's tests need $path, which this" \
+			"machine does not have, so those that open it cannot run"
+	elif [ ! -r "$path" ] || [ ! -w "$path" ]; then
+		group=$(stat -c %G "$path")
+		echo "install-tools: $PROJECT's tests need $path, which" \
+			"$(id -un) cannot open: join its group, $group, with" \
+			"sudo usermod -aG $group $(id -un), and log in again"
+	fi
+done
 
 # What cannot be installed here, said rather than done.
 [ "$dry_run" = 1 ] && exit 0
