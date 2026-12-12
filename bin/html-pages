@@ -22,6 +22,11 @@
 
 set -eu
 
+# This checkout, which the pages' rules find pages/pandoc-head.html in,
+# unless TCS_HELPERS names another.
+TCS_HELPERS=${TCS_HELPERS:-$(cd "$(dirname "$0")/.." && pwd)}
+export TCS_HELPERS
+
 # Prints how to call this command.
 usage() {
 	echo "usage: html-pages stage | check DIR..."

@@ -3,4 +3,4 @@
 # files git tracks.
 
 [categories]
-infrastructure = ["bin", "githooks", "packaging"]
+infrastructure = ["bin", "githooks", "packaging", "pages"]
