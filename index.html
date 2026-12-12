@@ -1224,9 +1224,9 @@ them.</p></li>
 run while any file of the set can be read, written or run by anyone but
 its owner, which a checkout leaves them, and says what to run:</p>
 <div class="sourceCode" id="cb22"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="fu">chmod</span> go= bin/mk-kernel-dummies bin/rm-kernel-dummies <span class="dt">\</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    bin/kernel-dummies-guard bin/mk<span class="dt">{gpio</span><span class="op">,</span><span class="dt">i2c</span><span class="op">,</span><span class="dt">iio</span><span class="op">,</span><span class="dt">uinput</span><span class="op">,</span><span class="dt">vcan}</span> <span class="dt">\</span></span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    bin/rm<span class="dt">{gpio</span><span class="op">,</span><span class="dt">i2c</span><span class="op">,</span><span class="dt">iio</span><span class="op">,</span><span class="dt">uinput</span><span class="op">,</span><span class="dt">vcan}</span> bin/uinput-rule</span></code></pre></div></li>
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkuinput mkvcan <span class="dt">\</span></span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    rmgpio rmi2c rmiio rmuinput rmvcan uinput-rule</span></code></pre></div></li>
 <li><p><strong>They run in a virtual machine.</strong> Tests make their
 dummy devices in a throwaway virtual machine, where root is that
 machine’s own: tcspecial’s <code>make kernel-dummies-test</code> does.

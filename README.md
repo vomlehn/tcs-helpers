@@ -701,9 +701,9 @@ They load kernel modules and make devices as root, so:
    checkout leaves them, and says what to run:
 
    ```sh
-   chmod go= bin/mk-kernel-dummies bin/rm-kernel-dummies \
-       bin/kernel-dummies-guard bin/mk{gpio,i2c,iio,uinput,vcan} \
-       bin/rm{gpio,i2c,iio,uinput,vcan} bin/uinput-rule
+   cd bin && chmod go= mk-kernel-dummies rm-kernel-dummies \
+       kernel-dummies-guard mkgpio mki2c mkiio mkuinput mkvcan \
+       rmgpio rmi2c rmiio rmuinput rmvcan uinput-rule
    ```
 
 3. **They run in a virtual machine.** Tests make their dummy devices in a
