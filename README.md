@@ -206,11 +206,13 @@ Where the directory's Makefile has no rule for `index.html` yet, the
 README's page is `README.html`, as it was.
 
 Every page pandoc makes includes `pages/pandoc-head.html` in its head,
-with `--include-in-header=$(TCS_HELPERS)/pages/pandoc-head.html`, and
-depends on it, so that the projects' pages share one style: table cells
+with `--include-in-header=$(TCS_HELPERS)/pages/pandoc-head.html`, so
+that the projects' pages share one style: table cells
 are top-aligned, where pandoc's own styles leave them to the browser,
 which centres them. Pages docutils' `rst2html` makes top-align them
 already.
+`html-pages` sets `TCS_HELPERS` to its own checkout for the rules it
+runs, where it isn't set already.
 
 ## The newest stable Rust
 

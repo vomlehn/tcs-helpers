@@ -623,10 +623,11 @@ PyPI read. Where the directory’s Makefile has no rule for
 <p>Every page pandoc makes includes <code>pages/pandoc-head.html</code>
 in its head, with
 <code>--include-in-header=$(TCS_HELPERS)/pages/pandoc-head.html</code>,
-and depends on it, so that the projects’ pages share one style: table
-cells are top-aligned, where pandoc’s own styles leave them to the
-browser, which centres them. Pages docutils’ <code>rst2html</code> makes
-top-align them already.</p>
+so that the projects’ pages share one style: table cells are
+top-aligned, where pandoc’s own styles leave them to the browser, which
+centres them. Pages docutils’ <code>rst2html</code> makes top-align them
+already. <code>html-pages</code> sets <code>TCS_HELPERS</code> to its
+own checkout for the rules it runs, where it isn’t set already.</p>
 <h1 id="the-newest-stable-rust">The newest stable Rust</h1>
 <p>Every TCS project builds with the newest stable Rust. Each says so in
 a <code>rust-toolchain.toml</code> at its top:</p>
