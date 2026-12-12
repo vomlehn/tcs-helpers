@@ -24,6 +24,10 @@ needs, which `tcs-helpers --require` checks.
 - `packaging/never-packaged.sh`, run by `lint-packages.sh`: refuses a
   package that holds any of those scripts. `tests/never-packaged.sh`, run
   by `make check`, tests it.
+- `install-tools.sh`: `DEVICES`, the device files a project's tests open,
+  which no package gives a user, such as `/dev/kvm`. One that is missing,
+  or that whoever runs it cannot open, is said, with the group to join;
+  neither fails the run.
 
 ## [0.20.0] - 2026-12-11
 
