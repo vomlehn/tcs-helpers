@@ -9,6 +9,20 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.22.0] - 2026-12-12
+
+### Added
+
+- `packaging/install-tools.sh` takes `PROJECT_OPTIONS`, the options a
+  project's `bin/install-tools` takes itself, such as tcspecial's
+  `--kernel-dummies`, and shows them in its usage line.
+
+### Fixed
+
+- `packaging/install-tools.sh` names an option it does not know, rather
+  than printing only the usage line, which left out the project's own
+  options.
+
 ## [0.21.0] - 2026-12-12
 
 ### Added
