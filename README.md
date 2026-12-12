@@ -694,6 +694,8 @@ They load kernel modules and make devices as root, so:
 
 1. **They are never installed**, by a project's `make install` or in any
    package: they are run from this checkout only.
+   `packaging/never-packaged.sh`, which `lint-packages.sh` runs, refuses a
+   package that holds any of them.
 2. **They are their owner's alone.** Each refuses to run while any file of
    the set can be read, written or run by anyone but its owner, which a
    checkout leaves them, and says what to run:
@@ -848,6 +850,8 @@ together once `make hooks` has been run here.
   refusing a set others can use and a machine that is not virtual without
   `--on-this-host`, with stand-ins for `sudo` and
   `systemd-detect-virt`;
+- `tests/never-packaged.sh`, which holds `never-packaged.sh` to refusing
+  a .deb that holds one of those scripts, and passing one that does not;
 - `packaging/test-check.sh`, which makes installation checks with
   `make-check.sh` and runs them on stand-in programs that pass, fail and
   hang, holding their output and exit status to what is promised;

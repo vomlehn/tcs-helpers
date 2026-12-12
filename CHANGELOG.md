@@ -21,6 +21,9 @@ needs, which `tcs-helpers --require` checks.
   run, and a machine that is not a virtual machine unless
   `--on-this-host` comes first. `tests/kernel-dummies-guard.sh`, run by
   `make check`, tests it.
+- `packaging/never-packaged.sh`, run by `lint-packages.sh`: refuses a
+  package that holds any of those scripts. `tests/never-packaged.sh`, run
+  by `make check`, tests it.
 
 ## [0.20.0] - 2026-12-11
 

@@ -1217,7 +1217,9 @@ who ran it; with none named, <code>can gpio i2c uinput</code></td>
 <ol type="1">
 <li><p><strong>They are never installed</strong>, by a project’s
 <code>make install</code> or in any package: they are run from this
-checkout only.</p></li>
+checkout only. <code>packaging/never-packaged.sh</code>, which
+<code>lint-packages.sh</code> runs, refuses a package that holds any of
+them.</p></li>
 <li><p><strong>They are their owner’s alone.</strong> Each refuses to
 run while any file of the set can be read, written or run by anyone but
 its owner, which a checkout leaves them, and says what to run:</p>
@@ -1345,6 +1347,9 @@ of <code>rustup check</code> to what rustup writes;</li>
 machine that is not virtual without <code>--on-this-host</code>, with
 stand-ins for <code>sudo</code> and
 <code>systemd-detect-virt</code>;</li>
+<li><code>tests/never-packaged.sh</code>, which holds
+<code>never-packaged.sh</code> to refusing a .deb that holds one of
+those scripts, and passing one that does not;</li>
 <li><code>packaging/test-check.sh</code>, which makes installation
 checks with <code>make-check.sh</code> and runs them on stand-in
 programs that pass, fail and hang, holding their output and exit status
