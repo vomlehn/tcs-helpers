@@ -9,6 +9,19 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.21.0] - 2026-12-12
+
+### Added
+
+- Kernel dummy devices: `bin/mk-kernel-dummies`, `bin/rm-kernel-dummies`
+  and the `mk` and `rm` script for each kind -- CAN, GPIO, I2C, IIO and
+  uinput -- moved here from tcspecial's `bin/`, so that they are never
+  installed or packaged, and `bin/kernel-dummies-guard`, which each
+  sources first: it refuses a set anyone but its owner can read, write or
+  run, and a machine that is not a virtual machine unless
+  `--on-this-host` comes first. `tests/kernel-dummies-guard.sh`, run by
+  `make check`, tests it.
+
 ## [0.20.0] - 2026-12-11
 
 ### Added

@@ -1,0 +1,70 @@
+# shellcheck shell=bash
+#
+# kernel-dummies-guard: the checks every script that makes or removes the
+# kernel's dummy devices makes before it does anything, sourced first by
+# each of them -- mk-kernel-dummies, rm-kernel-dummies, and the mk and rm
+# script for each kind.
+#
+# Those scripts run as root, loading modules and making devices, so two
+# things are refused:
+#
+# 1. A set any but its owner can read, write or run. Their own permissions
+#    are the one protection they have from other users on the machine, and a
+#    checkout or a copy makes them with the usual umask, readable by all:
+#    the refusal says what to run.
+# 2. A run on a machine that is not a virtual machine, unless --on-this-host
+#    is given as the first argument. Tests make their dummy devices inside a
+#    throwaway virtual machine, where root is the machine's own; making them
+#    on a desk, for an example to be flown against, is a choice made by
+#    asking for it. --on-this-host is taken off the arguments here and
+#    remembered in TCS_DUMMIES_ON_THIS_HOST, which the scripts a script runs
+#    inherit; a script that runs itself again under sudo, which clears the
+#    environment, gives it again through guard_again.
+
+guard_me="${0##*/}"
+# Where the set is: this file's own directory.
+guard_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+# The set, all in one directory, which each finds the others in.
+guard_set=(mk-kernel-dummies rm-kernel-dummies kernel-dummies-guard
+	mkgpio mki2c mkiio mkuinput mkvcan
+	rmgpio rmi2c rmiio rmuinput rmvcan uinput-rule)
+
+guard_open=()
+for guard_file in "${guard_set[@]}"; do
+	case "$(stat -c %a "$guard_dir/$guard_file")" in
+	*00) ;;
+	*) guard_open+=("$guard_dir/$guard_file") ;;
+	esac
+done
+if [ "${#guard_open[@]}" -gt 0 ]; then
+	echo "$guard_me: these make the kernel's dummy devices as root, so" \
+		"only their owner may read, write or run them, and others" \
+		"may: ${guard_open[*]}. Make them their owner's alone with:" \
+		"chmod go= ${guard_open[*]}" >&2
+	exit 1
+fi
+
+if [ "${1:-}" = --on-this-host ]; then
+	export TCS_DUMMIES_ON_THIS_HOST=1
+	shift
+fi
+if [ "${TCS_DUMMIES_ON_THIS_HOST:-}" != 1 ] &&
+	! systemd-detect-virt --vm --quiet 2> /dev/null; then
+	echo "$guard_me: this machine is not a virtual machine, so nothing" \
+		"is made or removed on it: the tests make their dummy devices" \
+		"in one (make kernel-dummies-test). To make or remove them" \
+		"here, for an example flown on this machine, give" \
+		"--on-this-host first: $0 --on-this-host${*:+ $*}" >&2
+	exit 1
+fi
+
+# What a script that runs itself again under sudo gives first, so that the
+# run under sudo is allowed what this one was. Read by the scripts that
+# source this, which shellcheck cannot see from this file alone.
+# shellcheck disable=SC2034
+if [ "${TCS_DUMMIES_ON_THIS_HOST:-}" = 1 ]; then
+	guard_again=(--on-this-host)
+else
+	guard_again=()
+fi

@@ -20,6 +20,7 @@ What is here:
 | `bin/rust-current` | Fails where a newer stable Rust is out | [The newest stable Rust](#the-newest-stable-rust) |
 | `bin/operational-names` | Holds a project to the naming rule and its `categories.toml` | [Operational names](#operational-names) |
 | `bin/release-set` | Holds a project to the versions of the release set | [The release set](#the-release-set) |
+| `bin/mk-kernel-dummies`, `bin/rm-kernel-dummies` | Make and remove the kernel's dummy devices tests and examples fly tcspecial against | [Kernel dummy devices](#kernel-dummy-devices) |
 | `packaging/` | The make rules and scripts for packages and releases | [Using it from a project](#using-it-from-a-project) |
 | `githooks/pre-commit` | The hook every project's `make hooks` turns on | [HTML pages](#html-pages) |
 | `release-set.toml` | The release set: every deliverable and its version | [The release set](#the-release-set) |
@@ -671,6 +672,51 @@ against the others' checkouts; then run the full test pass on the set,
 and publish it. The pre-commit hook runs `make release-set` when
 a commit changes a Cargo manifest or lock file or a `pyproject.toml`.
 
+## Kernel dummy devices
+
+A dummy device is one the kernel makes under a real device's name, with
+no hardware behind it: a virtual CAN bus (`vcan`), a GPIO chip
+(`gpio-sim`), an I2C bus (`i2c-stub`), an IIO sensor (`iio_dummy`), and
+the uinput device tcs-sim makes input devices through. tcspecial's tests
+and examples fly it against them. The scripts that make and remove them
+are here:
+
+| Script | What it does |
+|---|---|
+| `bin/mk-kernel-dummies [kinds]` | Makes the dummy devices named -- `can`, `gpio`, `i2c`, `iio`, `uinput`, or `all` that this kernel can make -- and gives them to the user who ran it; with none named, `can gpio i2c uinput` |
+| `bin/rm-kernel-dummies [kinds]` | Removes what `mk-kernel-dummies` made |
+| `bin/mkvcan`, `bin/mkgpio`, `bin/mki2c`, `bin/mkiio`, `bin/mkuinput` and an `rm` for each | Make or remove one kind, which the two above run |
+| `bin/kernel-dummies-guard` | The checks every one of them makes first, sourced by each |
+
+Table: The scripts for the kernel's dummy devices
+
+They load kernel modules and make devices as root, so:
+
+1. **They are never installed**, by a project's `make install` or in any
+   package: they are run from this checkout only.
+2. **They are their owner's alone.** Each refuses to run while any file of
+   the set can be read, written or run by anyone but its owner, which a
+   checkout leaves them, and says what to run:
+
+   ```sh
+   chmod go= bin/mk-kernel-dummies bin/rm-kernel-dummies \
+       bin/kernel-dummies-guard bin/mk{gpio,i2c,iio,uinput,vcan} \
+       bin/rm{gpio,i2c,iio,uinput,vcan} bin/uinput-rule
+   ```
+
+3. **They run in a virtual machine.** Tests make their dummy devices in a
+   throwaway virtual machine, where root is that machine's own:
+   tcspecial's `make kernel-dummies-test` does. On a machine that is not
+   a virtual machine they refuse, unless `--on-this-host` comes first,
+   for an example flown on a desk:
+
+   ```sh
+   sudo bin/mk-kernel-dummies --on-this-host gpio
+   sudo bin/rm-kernel-dummies --on-this-host gpio
+   ```
+
+   Nothing made survives a reboot.
+
 ## Troubleshooting
 
 Each message below is what a tool says, word for word but for the paths
@@ -798,6 +844,10 @@ together once `make hooks` has been run here.
 - a compile of `third-party-notices.py`;
 - shellcheck on every script, and on `links.sh.in` and `check.sh.in`
   with their placeholders filled in;
+- `tests/kernel-dummies-guard.sh`, which holds `kernel-dummies-guard` to
+  refusing a set others can use and a machine that is not virtual without
+  `--on-this-host`, with stand-ins for `sudo` and
+  `systemd-detect-virt`;
 - `packaging/test-check.sh`, which makes installation checks with
   `make-check.sh` and runs them on stand-in programs that pass, fail and
   hang, holding their output and exit status to what is promised;

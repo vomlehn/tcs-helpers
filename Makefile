@@ -65,7 +65,13 @@ check:
 		-e 's|@PROGRAMS@|example|g' \
 		-e 's|^@CHECKS@$$|check_example() { check example runs; }|' \
 		packaging/check.sh.in | shellcheck -s sh -
+	shellcheck -x -P SCRIPTDIR bin/mk-kernel-dummies \
+		bin/rm-kernel-dummies bin/mkgpio bin/mki2c bin/mkiio \
+		bin/mkuinput bin/mkvcan bin/rmgpio bin/rmi2c bin/rmiio \
+		bin/rmuinput bin/rmvcan tests/kernel-dummies-guard.sh
+	shellcheck bin/kernel-dummies-guard
 	@echo "shellcheck found nothing"
+	tests/kernel-dummies-guard.sh
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
 	python3 -I bin/release-set --self-test
