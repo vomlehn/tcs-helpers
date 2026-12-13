@@ -1,0 +1,9 @@
+# What bin/mkv4l2 makes and bin/rmv4l2 removes, sourced by both so that each
+# is stated once: the udev rule's file, under /run so that a reboot removes
+# it as it removes every other dummy device, and how vivid is loaded -- one
+# device, with only a video capture node, whose one input is HDMI, which
+# scales to any frame size down to 16 by 16, where a webcam input gives
+# only its fixed sizes, 320 by 180 the least.
+# shellcheck shell=bash disable=SC2034
+rule=/run/udev/rules.d/70-tcs-v4l2.rules
+options=(n_devs=1 node_types=0x1 num_inputs=1 input_types=0x3)

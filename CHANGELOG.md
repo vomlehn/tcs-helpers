@@ -9,6 +9,18 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.24.0] - 2026-12-12
+
+### Added
+
+- `bin/mkv4l2` and `bin/rmv4l2`, with `bin/v4l2-rule`, which both source:
+  a dummy camera, a capture device of `vivid`, the kernel's virtual video
+  driver, loaded with one HDMI input so that it scales to any frame size,
+  and given by a udev rule under `/run` to the user who ran it.
+  `bin/mk-kernel-dummies` and `bin/rm-kernel-dummies` take the new kind,
+  `v4l2`, which `all` includes and the default leaves out, as it leaves
+  out IIO's and the PTP clock's.
+
 ## [0.23.0] - 2026-12-12
 
 ### Added
