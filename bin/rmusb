@@ -1,0 +1,54 @@
+#!/bin/bash
+#
+# Take away what bin/mkusb made: raw_gadget and dummy_hcd, with every
+# device played on them, and the udev rule that gives the user both ends.
+#
+# Both are unloaded, which unplugs every device on dummy_hcd's bus, ours
+# or not: they are test drivers, and only these scripts load them.
+#
+# Note this unplugs a device from under anything using it, so do not run
+# this while a test or tcspecial is using one; and raw_gadget will not
+# unload while a program still holds /dev/raw-gadget, which this says.
+
+set -euo pipefail
+
+# Refuses a set others can use, and a machine that is not a virtual machine
+# unless --on-this-host comes first: see kernel-dummies-guard. Found by the
+# directory this script is in, so that a tree moved or run from elsewhere
+# still finds its siblings.
+here="$(cd -- "$(dirname -- "$0")" && pwd)"
+# shellcheck source=kernel-dummies-guard
+. "$here/kernel-dummies-guard"
+
+me="rmusb"
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "$me: re-running under sudo, which is what removing a device" \
+		"needs"
+	exec sudo -- "$0" "${guard_again[@]}" "$@"
+fi
+
+# shellcheck source=bin/usb-rule
+. "$here/usb-rule"
+
+# The last loaded is the first unloaded: raw_gadget uses dummy_hcd's
+# device controller.
+for ((i = ${#modules[@]} - 1; i >= 0; i--)); do
+	module="${modules[$i]}"
+	if [ -d "/sys/module/$module" ]; then
+		echo "$me: unloading $module"
+		modprobe -r "$module"
+	else
+		echo "$me: $module is not loaded"
+	fi
+done
+
+if [ -e "$rule" ]; then
+	echo "$me: removing $rule"
+	rm -f -- "$rule"
+	udevadm control --reload
+else
+	echo "$me: no rule of mkusb's to remove"
+fi
+
+echo "$me: done"

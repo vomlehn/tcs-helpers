@@ -1,0 +1,9 @@
+# What bin/mkusb makes and bin/rmusb removes, sourced by both so that each
+# is stated once: the udev rule's file, under /run so that a reboot removes
+# it as it removes every other dummy device, and the modules, in the order
+# they load -- dummy_hcd, whose device controller and host controller are
+# joined in the one kernel, and raw_gadget, through which a program plays a
+# device on that device controller.
+# shellcheck shell=bash disable=SC2034
+rule=/run/udev/rules.d/70-tcs-usb.rules
+modules=(dummy_hcd raw_gadget)
