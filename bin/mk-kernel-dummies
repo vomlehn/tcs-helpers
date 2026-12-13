@@ -1,9 +1,10 @@
 #!/bin/bash
 #
-# Make the kernel's dummy devices the CAN, GPIO, I2C, IIO and PTP clock
-# tests and examples fly tcspecial against, and give them, and the uinput device
-# tcs-sim makes dummy input devices through, to the user who ran this. In
-# a virtual machine, as tcspecial's `make kernel-dummies-test` runs it:
+# Make the kernel's dummy devices the CAN, GPIO, I2C, IIO, PTP clock and
+# camera tests and examples fly tcspecial against, and give them, and the
+# uinput device tcs-sim makes dummy input devices through, to the user who
+# ran this. In a virtual machine, as tcspecial's `make kernel-dummies-test`
+# runs it:
 #
 #   bin/mk-kernel-dummies                     # can gpio i2c uinput
 #   bin/mk-kernel-dummies can iio             # only those named
@@ -34,10 +35,12 @@
 #
 # A PTP hardware clock's dummy is a netdevsim device's, which tcspecial's
 # phc node is tested against; experimental, and so made only when asked
-# for, as IIO's is.
+# for, as IIO's is. A camera's is vivid's, the kernel's virtual video
+# driver, which its v4l2 node is tested against; experimental too.
 #
 # One script per type does the making -- bin/mkvcan, bin/mkgpio,
-# bin/mki2c, bin/mkiio, bin/mkphc and bin/mkuinput -- and this calls them rather than
+# bin/mki2c, bin/mkiio, bin/mkphc, bin/mkuinput and bin/mkv4l2 -- and this
+# calls them rather than
 # carrying a copy. What this adds is the check, before anything is
 # changed, that this kernel has every module the types asked for need: a
 # type named that it cannot make is refused, by name and with what is
@@ -79,7 +82,7 @@ fi
 
 # Every type, in the order they are made, which rm-kernel-dummies undoes in
 # reverse.
-every=(can gpio i2c iio phc uinput)
+every=(can gpio i2c iio phc uinput v4l2)
 
 wanted=("$@")
 everything=no
@@ -91,11 +94,11 @@ elif [ "${#wanted[@]}" -eq 1 ] && [ "${wanted[0]}" = all ]; then
 fi
 for kind in "${wanted[@]}"; do
 	case "$kind" in
-	can | gpio | i2c | iio | phc | uinput) ;;
+	can | gpio | i2c | iio | phc | uinput | v4l2) ;;
 	*)
-		echo "$me: \"$kind\" is not one of can, gpio, i2c, iio, phc" \
-			"and uinput, the types this makes dummy devices for, or" \
-			"all, alone" >&2
+		echo "$me: \"$kind\" is not one of can, gpio, i2c, iio," \
+			"phc, uinput and v4l2, the types this makes dummy" \
+			"devices for, or all, alone" >&2
 		exit 2
 		;;
 	esac
@@ -141,6 +144,7 @@ missing_for() {
 	iio) set -- industrialio-configfs iio-trig-hrtimer iio_dummy ;;
 	phc) set -- ptp_mock netdevsim ;;
 	uinput) set -- uinput ;;
+	v4l2) set -- vivid ;;
 	esac
 	for module in "$@"; do
 		has_module "$module" || lacking+=("$module")
@@ -226,6 +230,7 @@ for kind in "${wanted[@]}"; do
 	iio) "$here/mkiio" ;;
 	phc) "$here/mkphc" ;;
 	uinput) "$here/mkuinput" ;;
+	v4l2) "$here/mkv4l2" ;;
 	esac
 done
 

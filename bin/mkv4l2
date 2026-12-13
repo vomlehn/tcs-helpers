@@ -1,0 +1,92 @@
+#!/bin/bash
+#
+# Make a dummy camera, and give it, and every camera like it, to the user
+# who runs this, until the next boot.
+#
+# A camera is a video capture device, /dev/videoN, which tcspecial's v4l2
+# node reads through Video4Linux2. The kernel's dummy is vivid, its virtual
+# video driver, whose capture devices it names vivid-NNN-vid-cap and which
+# show its test patterns: the name tcspecial judges a dummy camera by.
+# Loading vivid is root's, and its devices are root's too, so this adds a
+# udev rule, under /run and so gone at the next boot, giving the user every
+# video device of that name, never a real camera.
+#
+# bin/mk-kernel-dummies runs this with the others, and bin/rmv4l2 takes it
+# away again.
+
+set -euo pipefail
+
+# Refuses a set others can use, and a machine that is not a virtual machine
+# unless --on-this-host comes first: see kernel-dummies-guard. Found by the
+# directory this script is in, so that a tree moved or run from elsewhere
+# still finds its siblings.
+here="$(cd -- "$(dirname -- "$0")" && pwd)"
+# shellcheck source=kernel-dummies-guard
+. "$here/kernel-dummies-guard"
+
+me="mkv4l2"
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "$me: re-running under sudo, which is what making a device" \
+		"needs"
+	exec sudo -- "$0" "${guard_again[@]}" "$@"
+fi
+
+user="${SUDO_USER:-}"
+if [ -z "$user" ] || [ "$user" = root ]; then
+	echo "$me: run this with sudo from the account that runs the tests," \
+		"so that it knows whom to give the camera to" >&2
+	exit 1
+fi
+
+# shellcheck source=bin/v4l2-rule
+. "$here/v4l2-rule"
+
+# Remove what an earlier run made, which is bin/rmv4l2 and is called rather
+# than copied, so that what is left is this run's alone: vivid's options
+# are taken only as it loads.
+"$here/rmv4l2"
+
+# The rule, before the camera, so that the camera is the user's as it is
+# announced.
+mkdir -p "$(dirname -- "$rule")"
+{
+	echo "# Written by tcs-helpers' bin/mkv4l2 for $user;" \
+		"bin/rmv4l2 removes it."
+	echo "KERNEL==\"video[0-9]*\", SUBSYSTEM==\"video4linux\"," \
+		"ATTR{name}==\"vivid-*\", OWNER=\"$user\", MODE=\"0600\""
+} > "$rule"
+udevadm control --reload
+
+echo "$me: loading vivid with ${options[*]}"
+modprobe vivid "${options[@]}"
+
+# vivid makes its devices as it loads.
+cameras=()
+for device in /sys/class/video4linux/video*; do
+	[ -e "$device/name" ] || continue
+	case "$(cat -- "$device/name")" in
+	vivid-*-vid-cap) cameras+=("$device") ;;
+	esac
+done
+if [ "${#cameras[@]}" -ne 1 ]; then
+	echo "$me: vivid made ${#cameras[@]} capture devices, where it was" \
+		"asked for one -- look at dmesg" >&2
+	exit 1
+fi
+node="/dev/$(basename -- "${cameras[0]}")"
+# Announced again, waiting for that event alone, so that the rule has
+# given it away before this looks: not udevadm settle, which waits for
+# every event and fails where root's inotify watches are all in use; see
+# bin/mkuinput.
+udevadm trigger --settle --subsystem-match=video4linux \
+	--sysname-match="$(basename -- "$node")"
+
+owner="$(stat -c %U "$node")"
+if [ "$owner" != "$user" ]; then
+	echo "$me: $node is still $owner's after the rule, which should" \
+		"not happen -- look at $rule and udevadm's log" >&2
+	exit 1
+fi
+echo "$me: $node, $(cat -- "${cameras[0]}/name"), is now $user's until" \
+	"the next boot"
