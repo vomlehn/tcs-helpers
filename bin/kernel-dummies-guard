@@ -27,8 +27,8 @@ guard_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # The set, all in one directory, which each finds the others in.
 guard_set=(mk-kernel-dummies rm-kernel-dummies kernel-dummies-guard
-	mkgpio mki2c mkiio mkuinput mkvcan
-	rmgpio rmi2c rmiio rmuinput rmvcan uinput-rule)
+	mkgpio mki2c mkiio mkphc mkuinput mkvcan phc-rule
+	rmgpio rmi2c rmiio rmphc rmuinput rmvcan uinput-rule)
 
 guard_open=()
 for guard_file in "${guard_set[@]}"; do

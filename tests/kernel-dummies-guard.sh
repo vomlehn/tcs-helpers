@@ -18,14 +18,15 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 set_=(mk-kernel-dummies rm-kernel-dummies kernel-dummies-guard
-	mkgpio mki2c mkiio mkuinput mkvcan
-	rmgpio rmi2c rmiio rmuinput rmvcan uinput-rule)
+	mkgpio mki2c mkiio mkphc mkuinput mkvcan phc-rule
+	rmgpio rmi2c rmiio rmphc rmuinput rmvcan uinput-rule)
 mkdir "$work/bin" "$work/stand-ins"
 for f in "${set_[@]}"; do
 	cp "$bin/$f" "$work/bin/$f"
 done
 chmod 700 "$work/bin"/*
-chmod 600 "$work/bin/kernel-dummies-guard" "$work/bin/uinput-rule"
+chmod 600 "$work/bin/kernel-dummies-guard" "$work/bin/uinput-rule" \
+	"$work/bin/phc-rule"
 
 cat > "$work/stand-ins/sudo" << 'EOF'
 #!/bin/sh
