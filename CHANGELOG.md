@@ -9,6 +9,19 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.25.0] - 2026-12-13
+
+### Added
+
+- `bin/mkusb` and `bin/rmusb`, with `bin/usb-rule`, which both source: a
+  dummy USB bus, `dummy_hcd`, whose device controller and host controller
+  are joined in the one kernel, and `raw_gadget`, through which a test
+  plays a device on it. A udev rule under `/run` gives the user who ran it
+  `/dev/raw-gadget` and the usbfs node of every device on `dummy_hcd`'s
+  bus but its root hub. `bin/mk-kernel-dummies` and
+  `bin/rm-kernel-dummies` take the new kind, `usb`, which `all` includes
+  and the default leaves out, as it leaves out the camera.
+
 ## [0.24.0] - 2026-12-12
 
 ### Added

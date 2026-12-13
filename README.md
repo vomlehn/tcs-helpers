@@ -678,15 +678,16 @@ A dummy device is one the kernel makes under a real device's name, with
 no hardware behind it: a virtual CAN bus (`vcan`), a GPIO chip
 (`gpio-sim`), an I2C bus (`i2c-stub`), an IIO sensor (`iio_dummy`), a
 PTP hardware clock (a `netdevsim` device's, which `ptp_mock` keeps), a
-camera (`vivid`), and the uinput device tcs-sim makes input devices
+camera (`vivid`), a USB bus (`dummy_hcd`, with `raw_gadget` to play a
+device on it), and the uinput device tcs-sim makes input devices
 through. tcspecial's tests and examples fly it against them. The
 scripts that make and remove them are here:
 
 | Script | What it does |
 |---|---|
-| `bin/mk-kernel-dummies [kinds]` | Makes the dummy devices named -- `can`, `gpio`, `i2c`, `iio`, `phc`, `uinput`, `v4l2`, or `all` that this kernel can make -- and gives them to the user who ran it; with none named, `can gpio i2c uinput` |
+| `bin/mk-kernel-dummies [kinds]` | Makes the dummy devices named -- `can`, `gpio`, `i2c`, `iio`, `phc`, `uinput`, `usb`, `v4l2`, or `all` that this kernel can make -- and gives them to the user who ran it; with none named, `can gpio i2c uinput` |
 | `bin/rm-kernel-dummies [kinds]` | Removes what `mk-kernel-dummies` made |
-| `bin/mkvcan`, `bin/mkgpio`, `bin/mki2c`, `bin/mkiio`, `bin/mkphc`, `bin/mkuinput`, `bin/mkv4l2` and an `rm` for each | Make or remove one kind, which the two above run |
+| `bin/mkvcan`, `bin/mkgpio`, `bin/mki2c`, `bin/mkiio`, `bin/mkphc`, `bin/mkuinput`, `bin/mkusb`, `bin/mkv4l2` and an `rm` for each | Make or remove one kind, which the two above run |
 | `bin/kernel-dummies-guard` | The checks every one of them makes first, sourced by each |
 
 Table: The scripts for the kernel's dummy devices
@@ -703,9 +704,9 @@ They load kernel modules and make devices as root, so:
 
    ```sh
    cd bin && chmod go= mk-kernel-dummies rm-kernel-dummies \
-       kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkv4l2 \
-       mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmv4l2 rmvcan \
-       uinput-rule v4l2-rule
+       kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb \
+       mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb \
+       rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule
    ```
 
 3. **They run in a virtual machine.** Tests make their dummy devices in a
