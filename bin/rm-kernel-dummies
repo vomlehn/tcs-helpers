@@ -11,7 +11,7 @@
 #   sudo bin/rm-kernel-dummies --on-this-host [kinds]
 #
 # Each type's own script does the removing -- bin/rmvcan, bin/rmgpio,
-# bin/rmi2c, bin/rmiio and bin/rmuinput -- and says so and does nothing
+# bin/rmi2c, bin/rmiio, bin/rmphc and bin/rmuinput -- and says so and does nothing
 # where there is nothing of its own to remove; each removes only what this
 # tree made, leaving a host's own chips and sensors alone, but for rmi2c,
 # which unloads i2c-stub because the stub's bus is the module. In the
@@ -44,7 +44,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 # Every type, in the reverse of the order mk-kernel-dummies makes them.
-every=(uinput iio i2c gpio can)
+every=(uinput phc iio i2c gpio can)
 
 wanted=("$@")
 if [ "${#wanted[@]}" -eq 0 ] ||
@@ -53,10 +53,10 @@ if [ "${#wanted[@]}" -eq 0 ] ||
 fi
 for kind in "${wanted[@]}"; do
 	case "$kind" in
-	can | gpio | i2c | iio | uinput) ;;
+	can | gpio | i2c | iio | phc | uinput) ;;
 	*)
-		echo "$me: \"$kind\" is not one of can, gpio, i2c, iio and" \
-			"uinput, the types this removes dummy devices for, or" \
+		echo "$me: \"$kind\" is not one of can, gpio, i2c, iio, phc" \
+			"and uinput, the types this removes dummy devices for, or" \
 			"all, alone" >&2
 		exit 2
 		;;
@@ -70,6 +70,7 @@ for kind in "${wanted[@]}"; do
 	gpio) script=rmgpio ;;
 	i2c) script=rmi2c ;;
 	iio) script=rmiio ;;
+	phc) script=rmphc ;;
 	uinput) script=rmuinput ;;
 	esac
 	if ! "$here/$script"; then

@@ -1,0 +1,9 @@
+# What bin/mkphc makes and bin/rmphc removes, sourced by both so that each
+# is stated once: the udev rule's file, under /run so that a reboot removes
+# it as it removes every other dummy device, and the netdevsim device's id,
+# 1588 for the standard PTP is.
+# shellcheck shell=bash disable=SC2034
+rule=/run/udev/rules.d/70-tcs-phc.rules
+device_id=1588
+devices=/sys/bus/netdevsim/devices
+clock_name="Mock-up PTP clock"

@@ -9,6 +9,17 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [0.23.0] - 2026-12-12
+
+### Added
+
+- `bin/mkphc` and `bin/rmphc`, with `bin/phc-rule`, which both source:
+  a dummy PTP hardware clock, a `netdevsim` device's, which the kernel's
+  `ptp_mock` keeps, given by a udev rule under `/run` to the user who ran
+  it. `bin/mk-kernel-dummies` and `bin/rm-kernel-dummies` take the new
+  kind, `phc`, which `all` includes and the default leaves out, as it
+  leaves out IIO's.
+
 ## [0.22.0] - 2026-12-12
 
 ### Added

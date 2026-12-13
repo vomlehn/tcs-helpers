@@ -1,0 +1,94 @@
+#!/bin/bash
+#
+# Make a dummy PTP hardware clock, and give it, and every clock like it, to
+# the user who runs this, until the next boot.
+#
+# A PTP hardware clock is one a network interface keeps; Linux gives each
+# as /dev/ptpN, and tcspecial's phc node reads one. The kernel's dummy is
+# the clock of a netdevsim device, its simulated network device, which
+# ptp_mock keeps on the system's raw monotonic clock and calls a "Mock-up
+# PTP clock": the name tcspecial judges a dummy clock by. Making one is
+# writing to /sys/bus/netdevsim/new_device, which is root's, and the clock
+# is root's too, so this adds a udev rule, under /run and so gone at the
+# next boot, giving the user every clock of that name, never a network
+# card's.
+#
+# bin/mk-kernel-dummies runs this with the others, and bin/rmphc takes it
+# away again.
+
+set -euo pipefail
+
+# Refuses a set others can use, and a machine that is not a virtual machine
+# unless --on-this-host comes first: see kernel-dummies-guard. Found by the
+# directory this script is in, so that a tree moved or run from elsewhere
+# still finds its siblings.
+here="$(cd -- "$(dirname -- "$0")" && pwd)"
+# shellcheck source=kernel-dummies-guard
+. "$here/kernel-dummies-guard"
+
+me="mkphc"
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "$me: re-running under sudo, which is what making a device" \
+		"needs"
+	exec sudo -- "$0" "${guard_again[@]}" "$@"
+fi
+
+user="${SUDO_USER:-}"
+if [ -z "$user" ] || [ "$user" = root ]; then
+	echo "$me: run this with sudo from the account that runs the tests," \
+		"so that it knows whom to give the clock to" >&2
+	exit 1
+fi
+
+# shellcheck source=bin/phc-rule
+. "$here/phc-rule"
+
+# Remove what an earlier run made, which is bin/rmphc and is called rather
+# than copied, so that what is left is this run's alone.
+"$here/rmphc"
+
+# ptp_mock first: netdevsim gives its ports a clock only where the mock is
+# there to make one.
+modprobe ptp_mock
+modprobe netdevsim
+
+# The rule, before the clock, so that the clock is the user's as it is
+# announced.
+mkdir -p "$(dirname -- "$rule")"
+{
+	echo "# Written by tcs-helpers' bin/mkphc for $user;" \
+		"bin/rmphc removes it."
+	echo "KERNEL==\"ptp[0-9]*\", SUBSYSTEM==\"ptp\"," \
+		"ATTR{clock_name}==\"$clock_name\", OWNER=\"$user\"," \
+		"MODE=\"0600\""
+} > "$rule"
+udevadm control --reload
+
+# One port, and so one clock.
+echo "$me: making netdevsim device $device_id"
+echo "$device_id 1" > /sys/bus/netdevsim/new_device
+
+# The kernel makes the ports as the device is made, each with its clock.
+clocks=("$devices/netdevsim$device_id"/ptp/ptp*)
+if [ ! -e "${clocks[0]}" ]; then
+	echo "$me: netdevsim device $device_id has no PTP clock, which" \
+		"should not happen where ptp_mock is loaded -- look at" \
+		"dmesg" >&2
+	exit 1
+fi
+node="/dev/$(basename -- "${clocks[0]}")"
+# Announced again, waiting for that event alone, so that the rule has
+# given it away before this looks: not udevadm settle, which waits for
+# every event and fails where root's inotify watches are all in use; see
+# bin/mkuinput.
+udevadm trigger --settle --subsystem-match=ptp \
+	--sysname-match="$(basename -- "$node")"
+
+owner="$(stat -c %U "$node")"
+if [ "$owner" != "$user" ]; then
+	echo "$me: $node is still $owner's after the rule, which should" \
+		"not happen -- look at $rule and udevadm's log" >&2
+	exit 1
+fi
+echo "$me: $node, a $clock_name, is now $user's until the next boot"

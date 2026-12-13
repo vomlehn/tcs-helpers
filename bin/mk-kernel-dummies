@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# Make the kernel's dummy devices the CAN, GPIO, I2C and IIO tests and
-# examples fly tcspecial against, and give them, and the uinput device
+# Make the kernel's dummy devices the CAN, GPIO, I2C, IIO and PTP clock
+# tests and examples fly tcspecial against, and give them, and the uinput device
 # tcs-sim makes dummy input devices through, to the user who ran this. In
 # a virtual machine, as tcspecial's `make kernel-dummies-test` runs it:
 #
@@ -32,8 +32,12 @@
 # kernel-dummies-test` runs this in a throwaway virtual machine, and then
 # the tests, which fail where their device is missing.
 #
+# A PTP hardware clock's dummy is a netdevsim device's, which tcspecial's
+# phc node is tested against; experimental, and so made only when asked
+# for, as IIO's is.
+#
 # One script per type does the making -- bin/mkvcan, bin/mkgpio,
-# bin/mki2c, bin/mkiio and bin/mkuinput -- and this calls them rather than
+# bin/mki2c, bin/mkiio, bin/mkphc and bin/mkuinput -- and this calls them rather than
 # carrying a copy. What this adds is the check, before anything is
 # changed, that this kernel has every module the types asked for need: a
 # type named that it cannot make is refused, by name and with what is
@@ -75,7 +79,7 @@ fi
 
 # Every type, in the order they are made, which rm-kernel-dummies undoes in
 # reverse.
-every=(can gpio i2c iio uinput)
+every=(can gpio i2c iio phc uinput)
 
 wanted=("$@")
 everything=no
@@ -87,10 +91,10 @@ elif [ "${#wanted[@]}" -eq 1 ] && [ "${wanted[0]}" = all ]; then
 fi
 for kind in "${wanted[@]}"; do
 	case "$kind" in
-	can | gpio | i2c | iio | uinput) ;;
+	can | gpio | i2c | iio | phc | uinput) ;;
 	*)
-		echo "$me: \"$kind\" is not one of can, gpio, i2c, iio and" \
-			"uinput, the types this makes dummy devices for, or" \
+		echo "$me: \"$kind\" is not one of can, gpio, i2c, iio, phc" \
+			"and uinput, the types this makes dummy devices for, or" \
 			"all, alone" >&2
 		exit 2
 		;;
@@ -135,6 +139,7 @@ missing_for() {
 	gpio) set -- gpio-sim ;;
 	i2c) set -- i2c-dev i2c-stub ;;
 	iio) set -- industrialio-configfs iio-trig-hrtimer iio_dummy ;;
+	phc) set -- ptp_mock netdevsim ;;
 	uinput) set -- uinput ;;
 	esac
 	for module in "$@"; do
@@ -219,6 +224,7 @@ for kind in "${wanted[@]}"; do
 	gpio) "$here/mkgpio" ;;
 	i2c) "$here/mki2c" ;;
 	iio) "$here/mkiio" ;;
+	phc) "$here/mkphc" ;;
 	uinput) "$here/mkuinput" ;;
 	esac
 done

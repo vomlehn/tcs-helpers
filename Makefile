@@ -67,8 +67,8 @@ check:
 		packaging/check.sh.in | shellcheck -s sh -
 	shellcheck -x -P SCRIPTDIR bin/mk-kernel-dummies \
 		bin/rm-kernel-dummies bin/mkgpio bin/mki2c bin/mkiio \
-		bin/mkuinput bin/mkvcan bin/rmgpio bin/rmi2c bin/rmiio \
-		bin/rmuinput bin/rmvcan tests/kernel-dummies-guard.sh \
+		bin/mkphc bin/mkuinput bin/mkvcan bin/rmgpio bin/rmi2c \
+		bin/rmiio bin/rmphc bin/rmuinput bin/rmvcan tests/kernel-dummies-guard.sh \
 		packaging/never-packaged.sh tests/never-packaged.sh
 	shellcheck bin/kernel-dummies-guard tests/install-tools-usage.sh
 	@echo "shellcheck found nothing"
