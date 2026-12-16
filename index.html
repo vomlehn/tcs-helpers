@@ -548,7 +548,7 @@ runs it once a release is published: see below</td>
 </tr>
 <tr>
 <td><code>attribution/</code></td>
-<td>The attributions a licence asks to be shown where packages are
+<td>The attributions a license asks to be shown where packages are
 downloaded, which <code>make publish-release</code> adds to a release’s
 notes</td>
 </tr>
@@ -885,9 +885,9 @@ installs programs in <code>bin</code> without a check, and
 <code>make lint-packages</code> runs shellcheck on every check it finds
 in the stages.</p>
 <h1 id="third-party-notices">Third-party notices</h1>
-<p>Nearly every Rust crate’s licence – MIT, Apache-2.0, the BSD
-licences, Zlib, Unicode-3.0, the SIL Open Font License of a font a crate
-embeds – requires its copyright and licence notices to go with every
+<p>Nearly every Rust crate’s license – MIT, Apache-2.0, the BSD
+licenses, Zlib, Unicode-3.0, the SIL Open Font License of a font a crate
+embeds – requires its copyright and license notices to go with every
 copy, and a program is a copy of the crates compiled into it. So each
 package of compiled code carries <code>THIRD-PARTY-NOTICES</code> in its
 documentation directory, which a project’s <code>install-files</code>
@@ -901,12 +901,12 @@ them. It lists every crate those are built from for the host, without
 the ones they are only tested or built with and without procedural
 macros, as <code>cargo tree</code> resolves them with the build’s
 features, and the Rust standard library, whose notices come from the
-toolchain. Each crate is given with its licence; where it offers a
+toolchain. Each crate is given with its license; where it offers a
 choice, the one taken, which is the first in the script’s
-<code>PREFERRED</code> list; and every licence and notice file it ships,
+<code>PREFERRED</code> list; and every license and notice file it ships,
 their texts following the list, each printed once. A crate that ships
-none gets the standard text of its licence from
-<code>packaging/licences</code> or <code>LICENSE-APACHE</code>, with its
+none gets the standard text of its license from
+<code>packaging/licenses</code> or <code>LICENSE-APACHE</code>, with its
 authors as the copyright holders.</p>
 <p>A package built in more than one workspace – a library in one, a
 Python extension module in another – names each of the others after
@@ -917,14 +917,14 @@ crate once:</p>
 <p>A crate of any of the workspaces is the package’s own and isn’t
 listed, even where another of them takes it as a path dependency.</p>
 <p>The standard library’s notices, the toolchain’s
-<code>COPYRIGHT-library.html</code>, quote the licence and notice files
+<code>COPYRIGHT-library.html</code>, quote the license and notice files
 of every crate the library is built from: over two hundred and fifty,
 most of them the same few texts. Each is numbered with the crates’ own
 texts, so that it too is printed once, and the notices say
 <code>Text [n]</code> where they quoted it. That takes a package’s
 <code>THIRD-PARTY-NOTICES</code> from about 1.5 MB to about 250 KB,
 every text still in it.</p>
-<p>Slint is offered under GPL-3.0, its royalty-free licence for desktop
+<p>Slint is offered under GPL-3.0, its royalty-free license for desktop
 applications and a commercial one; the projects take the royalty-free
 one, which they meet with Slint’s attribution badge in their
 READMEs.</p>
@@ -940,9 +940,9 @@ class="sourceCode sh"><code class="sourceCode bash"><span id="cb15-1"><a href="#
 <span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>    RELEASE_FLAGS=--prerelease</span></code></pre></div>
 <p>The notes are the project’s, written for the release. After them come
 the attributions the project names in <code>RELEASE_ATTRIBUTION</code>,
-each from <code>packaging/attribution/&lt;name&gt;.md</code>: a licence
+each from <code>packaging/attribution/&lt;name&gt;.md</code>: a license
 of something compiled into the packages may ask to be credited where the
-packages are downloaded, as Slint’s royalty-free licence does, and the
+packages are downloaded, as Slint’s royalty-free license does, and the
 project says so once rather than each release remembering it:</p>
 <pre class="make"><code>RELEASE_ATTRIBUTION := slint</code></pre>
 <p>A release’s packages are built with
@@ -1174,9 +1174,12 @@ manifest or lock file or a <code>pyproject.toml</code>.</p>
 <p>A dummy device is one the kernel makes under a real device’s name,
 with no hardware behind it: a virtual CAN bus (<code>vcan</code>), a
 GPIO chip (<code>gpio-sim</code>), an I2C bus (<code>i2c-stub</code>),
-an IIO sensor (<code>iio_dummy</code>), and the uinput device tcs-sim
-makes input devices through. tcspecial’s tests and examples fly it
-against them. The scripts that make and remove them are here:</p>
+an IIO sensor (<code>iio_dummy</code>), a PTP hardware clock (a
+<code>netdevsim</code> device’s, which <code>ptp_mock</code> keeps), a
+camera (<code>vivid</code>), a USB bus (<code>dummy_hcd</code>, with
+<code>raw_gadget</code> to play a device on it), and the uinput device
+tcs-sim makes input devices through. tcspecial’s tests and examples fly
+it against them. The scripts that make and remove them are here:</p>
 <table>
 <caption>The scripts for the kernel’s dummy devices</caption>
 <colgroup>
@@ -1193,7 +1196,8 @@ against them. The scripts that make and remove them are here:</p>
 <tr>
 <td><code>bin/mk-kernel-dummies [kinds]</code></td>
 <td>Makes the dummy devices named – <code>can</code>, <code>gpio</code>,
-<code>i2c</code>, <code>iio</code>, <code>uinput</code>, or
+<code>i2c</code>, <code>iio</code>, <code>phc</code>,
+<code>uinput</code>, <code>usb</code>, <code>v4l2</code>, or
 <code>all</code> that this kernel can make – and gives them to the user
 who ran it; with none named, <code>can gpio i2c uinput</code></td>
 </tr>
@@ -1203,8 +1207,9 @@ who ran it; with none named, <code>can gpio i2c uinput</code></td>
 </tr>
 <tr>
 <td><code>bin/mkvcan</code>, <code>bin/mkgpio</code>,
-<code>bin/mki2c</code>, <code>bin/mkiio</code>,
-<code>bin/mkuinput</code> and an <code>rm</code> for each</td>
+<code>bin/mki2c</code>, <code>bin/mkiio</code>, <code>bin/mkphc</code>,
+<code>bin/mkuinput</code>, <code>bin/mkusb</code>,
+<code>bin/mkv4l2</code> and an <code>rm</code> for each</td>
 <td>Make or remove one kind, which the two above run</td>
 </tr>
 <tr>
@@ -1225,8 +1230,9 @@ run while any file of the set can be read, written or run by anyone but
 its owner, which a checkout leaves them, and says what to run:</p>
 <div class="sourceCode" id="cb22"><pre
 class="sourceCode sh"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkuinput mkvcan <span class="dt">\</span></span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    rmgpio rmi2c rmiio rmuinput rmvcan uinput-rule</span></code></pre></div></li>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb <span class="dt">\</span></span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb <span class="dt">\</span></span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>    rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule</span></code></pre></div></li>
 <li><p><strong>They run in a virtual machine.</strong> Tests make their
 dummy devices in a throwaway virtual machine, where root is that
 machine’s own: tcspecial’s <code>make kernel-dummies-test</code> does.

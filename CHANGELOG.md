@@ -9,6 +9,14 @@ needs, which `tcs-helpers --require` checks.
 [kac]: https://keepachangelog.com/en/1.1.0/
 [semver]: https://semver.org/spec/v2.0.0.html
 
+## [Unreleased]
+
+### Changed
+
+- American spelling throughout: "license", not "licence", in prose and
+  names. The standard license texts are in `packaging/licenses`, which was
+  `packaging/licences`; the texts themselves are unchanged.
+
 ## [0.25.0] - 2026-12-13
 
 ### Added
@@ -245,7 +253,7 @@ needs, which `tcs-helpers --require` checks.
 
 ### Changed
 
-- `third-party-notices.py` prints each licence and notice file the Rust
+- `third-party-notices.py` prints each license and notice file the Rust
   standard library's notices quote once, numbered with the crates' own
   texts, where it printed the notices as the toolchain wrote them: the
   same few texts were quoted over two hundred times. A package's
@@ -320,7 +328,7 @@ needs, which `tcs-helpers --require` checks.
   or a package has no `THIRD-PARTY-NOTICES`. It is not `release`, which
   tcspecial's Makefile has for a release build.
 - `packaging/attribution/slint.md`, the "Made with Slint" badge that
-  Slint's royalty-free licence asks to be shown where the programs are
+  Slint's royalty-free license asks to be shown where the programs are
   downloaded, for the projects whose programs are built with Slint.
 
 ## [0.7.0] - 2026-11-11
@@ -340,11 +348,11 @@ needs, which `tcs-helpers --require` checks.
 
 - `packaging/third-party-notices.py`, which writes the notices a package
   owes the Rust crates compiled into it, and the Rust standard library:
-  each crate with its licence, the one it is taken under where it offers
-  a choice, and the texts of the licence and notice files it ships, each
+  each crate with its license, the one it is taken under where it offers
+  a choice, and the texts of the license and notice files it ships, each
   printed once. A project's `install-files` runs it, as
   `$(THIRD_PARTY_NOTICES)`, to put `THIRD-PARTY-NOTICES` in each package
-  of compiled code, since nearly every crate's licence requires its
+  of compiled code, since nearly every crate's license requires its
   notices to go with every copy. `packaging/licences` holds the standard
   texts it gives a crate that ships none.
 

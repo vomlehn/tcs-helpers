@@ -16,12 +16,12 @@ with its crates as the first's are; the file lists every crate once, and
 a crate of any of the workspaces is the package's own, not a third
 party's, even where another of them takes it as a path dependency.
 
-Nearly every crate's licence -- MIT, Apache-2.0, the BSD licences, Zlib,
+Nearly every crate's license -- MIT, Apache-2.0, the BSD licenses, Zlib,
 Unicode-3.0, the SIL Open Font License of a font a crate embeds -- requires
-its copyright and licence notices to go with every copy, and a program is a
+its copyright and license notices to go with every copy, and a program is a
 copy of the crates compiled into it. So each package of compiled code
-carries this file, listing each such crate with the licence it is taken
-under and every licence and notice file it ships, each text printed once.
+carries this file, listing each such crate with the license it is taken
+under and every license and notice file it ships, each text printed once.
 
 Only the crates that are compiled in are listed: those the named crates
 depend on for the host they are built for, not those they are tested or
@@ -32,15 +32,15 @@ not means the build was not run first.
 
 The Rust standard library is compiled into every program too, and its
 notices are those the toolchain ships for it, COPYRIGHT-library.html in
-its documentation, which is added as text after the crates. Each licence
+its documentation, which is added as text after the crates. Each license
 or notice file that page quotes, for each crate the library is built from,
 is numbered with the crates' own texts and printed once, the page saying
 "Text [n]" in its place: the page quotes the same texts many times over,
 and most of them are the crates' too.
 
-A crate that ships no licence file gets the standard text of the licence
-it is taken under, from packaging/licences or this checkout's
-LICENSE-APACHE, with its authors as the copyright holders. A licence with
+A crate that ships no license file gets the standard text of the license
+it is taken under, from packaging/licenses or this checkout's
+LICENSE-APACHE, with its authors as the copyright holders. A license with
 no standard text there stops the script, which names the file to add.
 """
 
@@ -53,19 +53,19 @@ import sys
 
 HELPERS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# The standard texts of the licences a crate may be taken under without
+# The standard texts of the licenses a crate may be taken under without
 # shipping its own copy, by SPDX identifier.
 STANDARD = {
-	"MIT": os.path.join(HELPERS, "packaging/licences/MIT"),
+	"MIT": os.path.join(HELPERS, "packaging/licenses/MIT"),
 	"Apache-2.0": os.path.join(HELPERS, "LICENSE-APACHE"),
-	"OFL-1.1": os.path.join(HELPERS, "packaging/licences/OFL-1.1"),
+	"OFL-1.1": os.path.join(HELPERS, "packaging/licenses/OFL-1.1"),
 }
 
-# Which licence of a choice the TCS projects take, the most preferred
-# first: the permissive ones, and Slint's royalty-free licence for desktop
+# Which license of a choice the TCS projects take, the most preferred
+# first: the permissive ones, and Slint's royalty-free license for desktop
 # applications, which the TCS programs meet by showing Slint's attribution
 # badge (see each project's README), rather than the GPL-3.0 it is also
-# offered under. A licence not listed is taken only when it is offered
+# offered under. A license not listed is taken only when it is offered
 # alone.
 PREFERRED = [
 	"MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause",
@@ -74,8 +74,9 @@ PREFERRED = [
 	"LicenseRef-Slint-Royalty-free-2.0",
 ]
 
-# The files at the top of a crate that hold its licence or notices.
-LICENCE_FILE = re.compile(
+# The files at the top of a crate that hold its license or notices. Both
+# spellings of the name are matched, since crates ship LICENSE and LICENCE.
+LICENSE_FILE = re.compile(
 	r"^(LICEN[CS]E|COPYING|COPYRIGHT|NOTICE|UNLICENSE)", re.IGNORECASE)
 
 
@@ -144,7 +145,7 @@ def compiled_in(workspace, crates):
 
 
 def tokens(expression):
-	"""Splits an SPDX licence expression into its words.
+	"""Splits an SPDX license expression into its words.
 
 	Args:
 	    expression: The expression, such as "(MIT OR Apache-2.0) AND
@@ -166,10 +167,10 @@ def tokens(expression):
 
 
 def choose(expression):
-	"""Picks the licences a crate is taken under from its expression.
+	"""Picks the licenses a crate is taken under from its expression.
 
 	Args:
-	    expression: The crate's SPDX licence expression.
+	    expression: The crate's SPDX license expression.
 
 	Returns:
 	    The identifiers taken, all of which apply: of each OR the most
@@ -179,7 +180,7 @@ def choose(expression):
 	pos = 0
 
 	def rank(ids):
-		# An alternative is as good as its least preferred licence.
+		# An alternative is as good as its least preferred license.
 		return max(PREFERRED.index(i) if i in PREFERRED
 			   else len(PREFERRED) for i in ids)
 
@@ -215,7 +216,7 @@ def choose(expression):
 
 
 def own_files(directory):
-	"""Finds the licence and notice files a crate ships.
+	"""Finds the license and notice files a crate ships.
 
 	Args:
 	    directory: The crate's source directory.
@@ -226,12 +227,12 @@ def own_files(directory):
 	    it embeds, such as a font.
 	"""
 	found = [f for f in sorted(os.listdir(directory))
-		 if LICENCE_FILE.match(f)
+		 if LICENSE_FILE.match(f)
 		 and os.path.isfile(os.path.join(directory, f))]
-	licences = os.path.join(directory, "LICENSES")
-	if os.path.isdir(licences):
+	licenses = os.path.join(directory, "LICENSES")
+	if os.path.isdir(licenses):
 		found += [os.path.join("LICENSES", f)
-			  for f in sorted(os.listdir(licences))]
+			  for f in sorted(os.listdir(licenses))]
 	for root, dirs, files in os.walk(directory):
 		dirs[:] = sorted(d for d in dirs if d != "target")
 		for f in sorted(files):
@@ -255,20 +256,20 @@ def read(path):
 
 
 def standard(identifier, crate):
-	"""Gives the standard text of a licence a crate does not ship.
+	"""Gives the standard text of a license a crate does not ship.
 
 	Args:
-	    identifier: The licence's SPDX identifier.
+	    identifier: The license's SPDX identifier.
 	    crate:      The crate's name and version, for the message.
 
 	Returns:
-	    The licence's text.
+	    The license's text.
 	"""
 	path = STANDARD.get(identifier.split(" WITH ")[0])
 	if path is None:
-		fail(f"{crate} ships no licence file and is under "
+		fail(f"{crate} ships no license file and is under "
 		     f"{identifier}, which tcs-helpers has no text for: add "
-		     f"the licence's standard text as packaging/licences/"
+		     f"the license's standard text as packaging/licenses/"
 		     f"{identifier} and name it in third-party-notices.py's "
 		     f"STANDARD")
 	return read(path)
@@ -379,7 +380,7 @@ def standard_library(texts):
 
 
 class Texts:
-	"""The licence and notice texts, each numbered and kept once.
+	"""The license and notice texts, each numbered and kept once.
 
 	Attributes:
 	    texts:   Each distinct text, in the order first met.
@@ -424,7 +425,7 @@ def entry(p, texts):
 		files.append(p["license_file"])
 	lines = [f"== {name}"]
 	taken = choose(expression) if expression else []
-	lines.append(f"Licence:  {expression or 'its own, in its file'}")
+	lines.append(f"License:  {expression or 'its own, in its file'}")
 	if "OR" in tokens(expression):
 		lines.append(f"Taken under: {' AND '.join(taken)}")
 	if p.get("repository"):
@@ -432,7 +433,7 @@ def entry(p, texts):
 	for f in files:
 		text = read(os.path.join(directory, f))
 		lines.append(f"Text [{texts.number(text)}]: {f}")
-		# A REUSE file names an embedded file's licence without its
+		# A REUSE file names an embedded file's license without its
 		# text, which then comes from the standard ones.
 		m = re.search(r"SPDX-License-Identifier:\s*(\S+)", text)
 		if f.endswith(".license") and m:
@@ -524,7 +525,7 @@ def main(argv):
 			       text=True, check=True).stdout.split()[1]
 	n = texts.number(standard_library(texts))
 	entries.append(f"== The Rust standard library {rustc}\n"
-		       f"Licence:  Apache-2.0 OR MIT, and the licences its "
+		       f"License:  Apache-2.0 OR MIT, and the licenses its "
 		       f"notices give\nTaken under: MIT\n"
 		       f"Text [{n}]: its notices, from the toolchain")
 
@@ -533,8 +534,8 @@ def main(argv):
 		f.write(f"{heading}\n{'=' * len(heading)}\n\n")
 		f.write(f"{package}'s programs and libraries have these "
 			"Rust crates compiled\ninto them. Each is listed "
-			"with its licence, the one it is taken under\n"
-			"where it offers a choice, and the licence and "
+			"with its license, the one it is taken under\n"
+			"where it offers a choice, and the license and "
 			"notice files it ships,\nwhose texts follow the "
 			"list, numbered, each printed once.\n\n")
 		f.write("\n\n".join(entries))

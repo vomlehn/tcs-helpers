@@ -148,7 +148,7 @@ What the projects use from `packaging/`:
 | `release.sh` | Publishes the packages as a GitHub release, for `make publish-release`: see below |
 | `portable/` | The portable build: `Containerfile`, an Ubuntu 22.04 image with what building and packaging every project needs, and `portable.sh`, which builds a project's packages in it, for `make portable-packages`: see below |
 | `cite.sh` | Brings a project's `CITATION.cff` to a release, its version and date, and commits and pushes it; `release.sh` runs it once a release is published: see below |
-| `attribution/` | The attributions a licence asks to be shown where packages are downloaded, which `make publish-release` adds to a release's notes |
+| `attribution/` | The attributions a license asks to be shown where packages are downloaded, which `make publish-release` adds to a release's notes |
 | `links.sh.in` | The template of each package's `<package>-links` script, which links its programs into `/usr/local/bin` |
 | `check.sh.in` | The template of each package's installation check, `/opt/tcs/libexec/check/<package>`: see [Installation checks](#installation-checks) |
 | `make-check.sh` | Makes a package's installation check from `check.sh.in` and the package's fragment of checks |
@@ -397,9 +397,9 @@ lint-packages` runs shellcheck on every check it finds in the stages.
 
 ## Third-party notices
 
-Nearly every Rust crate's licence -- MIT, Apache-2.0, the BSD licences,
+Nearly every Rust crate's license -- MIT, Apache-2.0, the BSD licenses,
 Zlib, Unicode-3.0, the SIL Open Font License of a font a crate embeds --
-requires its copyright and licence notices to go with every copy, and a
+requires its copyright and license notices to go with every copy, and a
 program is a copy of the crates compiled into it. So each package of
 compiled code carries `THIRD-PARTY-NOTICES` in its documentation
 directory, which a project's `install-files` writes with
@@ -416,10 +416,10 @@ lists every crate those are built from for the host, without the ones they
 are only tested or built with and without procedural macros, as `cargo
 tree` resolves them with the build's features, and the Rust standard
 library, whose notices come from the toolchain. Each crate is given with
-its licence; where it offers a choice, the one taken, which is the first
-in the script's `PREFERRED` list; and every licence and notice file it
+its license; where it offers a choice, the one taken, which is the first
+in the script's `PREFERRED` list; and every license and notice file it
 ships, their texts following the list, each printed once. A crate that
-ships none gets the standard text of its licence from `packaging/licences`
+ships none gets the standard text of its license from `packaging/licenses`
 or `LICENSE-APACHE`, with its authors as the copyright holders.
 
 A package built in more than one workspace -- a library in one, a Python
@@ -435,14 +435,14 @@ A crate of any of the workspaces is the package's own and isn't listed,
 even where another of them takes it as a path dependency.
 
 The standard library's notices, the toolchain's `COPYRIGHT-library.html`,
-quote the licence and notice files of every crate the library is built
+quote the license and notice files of every crate the library is built
 from: over two hundred and fifty, most of them the same few texts. Each
 is numbered with the crates' own texts, so that it too is printed once,
 and the notices say `Text [n]` where they quoted it. That takes a
 package's `THIRD-PARTY-NOTICES` from about 1.5 MB to about 250 KB, every
 text still in it.
 
-Slint is offered under GPL-3.0, its royalty-free licence for desktop
+Slint is offered under GPL-3.0, its royalty-free license for desktop
 applications and a commercial one; the projects take the royalty-free
 one, which they meet with Slint's attribution badge in their READMEs.
 
@@ -463,9 +463,9 @@ make publish-release RELEASE_TAG=rc10 RELEASE_NOTES=notes.md \
 
 The notes are the project's, written for the release. After them come
 the attributions the project names in `RELEASE_ATTRIBUTION`, each from
-`packaging/attribution/<name>.md`: a licence of something compiled into
+`packaging/attribution/<name>.md`: a license of something compiled into
 the packages may ask to be credited where the packages are downloaded,
-as Slint's royalty-free licence does, and the project says so once
+as Slint's royalty-free license does, and the project says so once
 rather than each release remembering it:
 
 ```make

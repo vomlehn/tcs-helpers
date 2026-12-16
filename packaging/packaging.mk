@@ -58,7 +58,7 @@
 #   PACKAGE_GLIBC  the newest glibc a packaged file may need, by default
 #                  2.35, the portable build's
 #   RELEASE_ATTRIBUTION  the attributions, from tcs-helpers'
-#                  packaging/attribution, that a licence of something
+#                  packaging/attribution, that a license of something
 #                  compiled into the packages asks to be shown where they
 #                  are downloaded, such as slint
 #

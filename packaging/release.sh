@@ -7,7 +7,7 @@
 # by packaging.mk's publish-release target. <tag> is the git tag the release is
 # of, which must be pushed already; <notes> a Markdown file of the
 # release's notes, written for it; <attributions> the names, separated by
-# spaces, of the attributions in packaging/attribution that a licence of
+# spaces, of the attributions in packaging/attribution that a license of
 # something compiled into the packages asks to be shown where they are
 # downloaded, appended to the notes; <glibc> the newest C library a
 # packaged file may need; and each <deb> and <rpm> a package
@@ -16,7 +16,7 @@
 #
 # Before anything is published it checks that the tag is on GitHub, that
 # no release of it exists, that every package carries
-# THIRD-PARTY-NOTICES, the licence notices of what is compiled into it,
+# THIRD-PARTY-NOTICES, the license notices of what is compiled into it,
 # so that no release goes out without them, and that nothing in them needs
 # a C library newer than <glibc> (glibc-check.sh), so that none goes out
 # that will not run where it is meant to. A release that exists is left

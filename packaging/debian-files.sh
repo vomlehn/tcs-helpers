@@ -20,7 +20,7 @@
 #
 #   /usr/share/doc/<package>/copyright, in Debian's machine-readable format,
 #   from packaging/deb/copyright.in with the copyright line and the MIT
-#   licence's text taken from LICENSE-MIT, so that the text is stated once;
+#   license's text taken from LICENSE-MIT, so that the text is stated once;
 #   /usr/share/doc/<package>/changelog.Debian.gz, one entry for <version>,
 #   so that a new version needs no edit here;
 #   /usr/share/lintian/overrides/<package>, from
@@ -51,13 +51,13 @@ root=$4
 version=$5
 epoch=$6
 
-licence=$debdir/../../LICENSE-MIT
+license=$debdir/../../LICENSE-MIT
 doc=$root/usr/share/doc/$package
 
 # The years and holder, as LICENSE-MIT's own copyright line gives them.
-copyright=$(sed -n 's/^Copyright (c) //p' "$licence")
+copyright=$(sed -n 's/^Copyright (c) //p' "$license")
 if [ -z "$copyright" ]; then
-	echo "debian-files.sh: $licence has no 'Copyright (c)' line to take" \
+	echo "debian-files.sh: $license has no 'Copyright (c)' line to take" \
 	     "the copyright from" >&2
 	exit 1
 fi
@@ -66,13 +66,13 @@ fi
 # are.
 install -d -m 755 "$root/usr" "$root/usr/share" "$root/usr/share/doc" "$doc"
 
-# The licence's text is everything after its copyright line, less the
+# The license's text is everything after its copyright line, less the
 # blank lines before it, written as a field's continuation lines are: each
 # indented by a space, an empty one as a lone ".".
-awk -v copyright="$copyright" -v package="$package" -v licence="$licence" '
+awk -v copyright="$copyright" -v package="$package" -v license="$license" '
 /^@MIT@$/ {
 	body = 0
-	while ((getline line < licence) > 0) {
+	while ((getline line < license) > 0) {
 		if (line ~ /^Copyright \(c\) /) {
 			body = 1
 			started = 0

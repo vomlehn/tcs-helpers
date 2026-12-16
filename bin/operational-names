@@ -77,7 +77,7 @@ CATEGORIES = {
 }
 
 #: The category of a file at the top of a project, in no directory: its
-#: makefile, manifests, README and licences.
+#: makefile, manifests, README and licenses.
 TOP_CATEGORY = "infrastructure"
 
 #: Names and whether each is operational code's, for --self-test.
