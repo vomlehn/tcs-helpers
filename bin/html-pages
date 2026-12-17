@@ -116,11 +116,11 @@ check() {
 	pages=$(for dir in "$@"; do
 		git ls-files "$dir/*.html" "$dir/*.svg"
 	done)
-	# No page git tracks yet is nothing to compare, and md5sum given no
+	# No page git tracks yet is nothing to compare, and sha256sum given no
 	# file would read its standard input instead.
 	if [ -n "$pages" ]; then
 		# shellcheck disable=SC2086 # each file a word
-		md5sum $pages > "$sums"
+		sha256sum $pages > "$sums"
 	fi
 	for dir in "$@"; do
 		# A directory whose default target builds more than its pages,
@@ -136,7 +136,7 @@ check() {
 			return 1
 		fi
 	done
-	behind=$(md5sum --quiet -c "$sums" 2> /dev/null |
+	behind=$(sha256sum --quiet -c "$sums" 2> /dev/null |
 		sed 's/: FAILED$//') || true
 	rm -f "$sums"
 	if [ -n "$behind" ]; then
