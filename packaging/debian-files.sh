@@ -32,7 +32,9 @@
 #   DEBIAN/md5sums, the MD5 of every file the package installs, which
 #   `dpkg --verify` and debsums check an installed package against, as
 #   debhelper's dh_md5sums writes it. It is written last, so that it covers
-#   the files above as well as the stage's.
+#   the files above as well as the stage's. It stays MD5, though TCS
+#   otherwise hashes with SHA-256: the .deb format names this file and
+#   dpkg reads only MD5 sums from it.
 #
 # The .deb alone has them: the RPM says the same things its own way, in its
 # License and %changelog, %post and %postun, and in packaging/rpm's rpmlint

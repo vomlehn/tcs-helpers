@@ -13,6 +13,9 @@ needs, which `tcs-helpers --require` checks.
 
 ### Changed
 
+- `html-pages` compares pages with SHA-256 (`sha256sum`), not MD5, as
+  TCS now hashes with SHA-256 throughout. `DEBIAN/md5sums` stays MD5,
+  since the .deb format names that file and dpkg reads only MD5 from it.
 - American spelling throughout: "license", not "licence", in prose and
   names. The standard license texts are in `packaging/licenses`, which was
   `packaging/licences`; the texts themselves are unchanged.
