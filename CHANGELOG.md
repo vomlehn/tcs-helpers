@@ -13,6 +13,9 @@ needs, which `tcs-helpers --require` checks.
 
 ### Changed
 
+- The release set is 2026.12.18-01, with tcs-xtce and tcsxtce-parse at
+  0.8.2, which reads a value set raw as an engineering value while it
+  packs. The other crates are as in 2026.12.08-01.
 - `html-pages` compares pages with SHA-256 (`sha256sum`), not MD5, as
   TCS now hashes with SHA-256 throughout. `DEBIAN/md5sums` stays MD5,
   since the .deb format names that file and dpkg reads only MD5 from it.
