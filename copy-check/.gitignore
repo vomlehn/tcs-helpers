@@ -1,0 +1,5 @@
+# Cargo's build output.
+/target/
+# The texts pdftotext makes of the source PDFs, made again when a PDF
+# changes: see src/pdf.rs.
+/cache/

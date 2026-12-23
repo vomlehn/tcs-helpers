@@ -20,6 +20,7 @@ What is here:
 | `bin/rust-current` | Fails where a newer stable Rust is out | [The newest stable Rust](#the-newest-stable-rust) |
 | `bin/operational-names` | Holds a project to the naming rule and its `categories.toml` | [Operational names](#operational-names) |
 | `bin/release-set` | Holds a project to the versions of the release set | [The release set](#the-release-set) |
+| `bin/tcs-copy-check`, `copy-check/` | Finds passages that share eight or more words in a row with a third-party source | [The copy check](#the-copy-check) |
 | `bin/mk-kernel-dummies`, `bin/rm-kernel-dummies` | Make and remove the kernel's dummy devices tests and examples fly tcspecial against | [Kernel dummy devices](#kernel-dummy-devices) |
 | `packaging/` | The make rules and scripts for packages and releases | [Using it from a project](#using-it-from-a-project) |
 | `githooks/pre-commit` | The hook every project's `make hooks` turns on | [HTML pages](#html-pages) |
@@ -672,6 +673,212 @@ against the others' checkouts; then run the full test pass on the set,
 and publish it. The pre-commit hook runs `make release-set` when
 a commit changes a Cargo manifest or lock file or a `pyproject.toml`.
 
+## The copy check
+
+The TCS projects say things in their own words, never in a third-party
+source's, nor in a close derivation of a source's words: that is the
+user's copyright rule. `bin/tcs-copy-check` holds a project's files to
+it. It reports each passage of prose that shares eight or more words in
+a row with one of these sources, all in tcs-xtce's `references`
+directory, which its Makefile fetches (`make -C references all editor`):
+
+| File | What it is |
+|---|---|
+| `xtce-1.1.xsd`, `xtce-1.2.xsd`, `xtce-1.3.xsd` | The XTCE schemas; their annotations are the source |
+| `xml.xsd` | W3C's schema of the `xml:` attributes, which the XTCE schemas import; its annotations are the source |
+| `XTCE-1.1.pdf`, `XTCE-1.2.pdf`, `XTCE-1.3.pdf` | The XTCE specifications |
+| `CCSDS-133x0b2e2.pdf` | CCSDS 133.0-B-2, the Space Packet Protocol |
+| `CCSDS-660x0b2.pdf` | CCSDS 660.0-B-2, CCSDS's adoption of XTCE 1.2 |
+| `CCSDS-660x1g2.pdf` | CCSDS 660.1-G-2, the XTCE Green Book |
+
+Table: The sources the copy check reads
+
+`SpaceSystem.xsd` and `XTCE.pdf` there are copies of the 1.3 files, and
+are not read. A missing source stops the check with a message naming it:
+a check against fewer sources could pass a copy.
+
+The PDFs are turned into text by `pdftotext`, from poppler-utils, run as
+a program of its own. The texts are cached in `copy-check/cache`, which
+git ignores, under names holding each PDF's SHA-256, so a PDF that
+changes is read again.
+
+### What is compared
+
+Words are runs of letters and digits, lower-cased, so punctuation, case
+and line breaks don't hide a copy. Eight words is the user's choice:
+long enough that the common phrases any two texts on one subject share
+don't trip it, and short enough to catch a sentence copied, or copied
+with a word or two changed. A section number of three or more parts
+joined by dots, such as 4.3.2.2.5.2, is one word, in the sources and in
+the text checked alike, so that the numbers a citation gives don't make
+a run with the words around them.
+
+A run made only of names the XTCE schemas define (the `name` of each
+element, attribute, type and group, and each enumeration's `value`,
+compared word by word) is not reported: such names are facts, which any
+text about XTCE uses. A list of the alarm levels, `normal`, `watch`,
+`warning`, `distress`, `critical`, `severe`, passes; with a word such as
+"and" in it, the run is no longer all names, and is reported where it
+is eight words or more.
+
+The names of the standards bodies the sources come from are facts too:
+CCSDS, the Consultative Committee for Space Data Systems; OMG, the
+Object Management Group; and W3C, the World Wide Web Consortium, each
+in full or by its initials, case ignored. Their words are left out of
+the comparison as a fair quotation's are (below), so "the Consultative
+Committee for Space Data Systems (CCSDS)" passes. The list, the crate's
+`STANDARDS_BODIES`, holds names only, never passages.
+
+A run never crosses from one comment to the next: in code, the end of a
+comment block (a run of comment lines) ends a run, so comments
+separated by code are each checked alone.
+
+XML markup and addresses are taken out of the sources and of the text
+checked alike, since they are names and syntax that every text about
+XTCE shares: a tag, XML comment or declaration (`<` and a letter, `/`,
+`?` or `!`, up to the next `>`), and an address (a URI such as
+`https://...`, a `www.` name, or a `urn:`).
+
+### Which files are read, and which part
+
+Only prose is read: whole documents, and the comments of code. The
+check knows a file's kind by its name; a template ending in `.in` by its
+name without it; and a file with no extension by its `#!` line.
+
+| Kind | Files | What is read |
+|---|---|---|
+| Documents | `.rst`, `.md`, `.txt`, `README` | All of it |
+| C, C++, Java, Slint | `.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`, `.hpp`, `.java`, `.slint` | `//` and `/* */` comments; not strings, characters or C++ raw strings |
+| CSS | `.css` | `/* */` comments |
+| JavaScript | `.js`, `.mjs` | As C, and not template strings |
+| Rust | `.rs` | `//` and nested `/* */` comments, doc comments among them; not strings, raw strings or characters |
+| Python | `.py`, `.pyi`, `#!` python | `#` comments and docstrings (a string that starts its line after a line ending in `:`, or before any code); not other strings |
+| Shell, RPM specs, container files | `.sh`, `.bash`, `.spec`, `Containerfile`, `Dockerfile`, `#!` sh, bash, dash, ksh, zsh, a first line `# shellcheck shell=` sh, bash, dash or ksh | `#` comments where a word starts; not quoted strings or here-documents |
+| Makefiles | `Makefile`, `GNUmakefile`, `makefile`, `.mk` | `#` comments, not escaped `\#`; a recipe line is read as shell |
+| TOML | `.toml` | `#` comments; not strings |
+| YAML | `.yaml`, `.yml`, `.ytcs`, `.cff` | `#` comments after white space; not quoted or block scalars |
+| Ruby | `.rb`, `#!` ruby | `#` comments and `=begin` blocks |
+| expectb, CMake | `.expectb`, `CMakeLists.txt` | `#` comments; not strings |
+
+Table: The kinds of file the copy check reads
+
+Every other file is not read: XML documents (XTCE, `.xtcs`, schemas,
+SVG, HTML), whose words are names and values; data, such as JSON and
+expected test output; and files that aren't UTF-8 text. The check ends
+by saying how many files it read the prose of, and how many it didn't,
+by extension.
+
+Generated files are not read either, since their reference is what they
+were made from. A file is generated where `@generated` is in its first
+five lines (the marker generated code carries, searched as far as
+rustfmt's `format_generated_files` searches), or where a directory above
+it holds `objects.inv`, which Sphinx writes into every HTML build, so a
+committed Sphinx build is left out whole.
+
+Wherever the files come from, the check also leaves out license texts
+(`LICENSE` and `LICENSE-*`) and anything in a directory named `.git`,
+`target` (Cargo's build output), `cfs` or `fprime` (vendored cFS and F´,
+which are never edited).
+
+### Quotations and titles
+
+A quotation that is itself the point, as a review quotes the text it
+reviews, may stay, briefly and attributed. A passage is not reported
+where its words are in a quotation that is:
+
+1. in quotation marks: a straight `"` opens it and the next `"` closes
+   it, or a curly `“` opens it and `”` closes it, within one paragraph;
+   a mark in inline code, between one or two backticks (reStructuredText's
+   ``` ``literal`` ``` or Markdown's `` `code` ``), is code, not a
+   quotation mark;
+2. cited: its paragraph or its section, outside its quotations, names a
+   source (XTCE, CCSDS, a CCSDS book's number such as 660.1-G-2, the
+   Green Book, the Element Description, `xml.xsd` or W3C) and a place in
+   it (a section, as "section 3.3", "§3.3" or a number of three or more
+   parts such as 3.3.1; a page, as "p. 3-2", "pp. 4" or "page 12"; a
+   line, as "line 687"; a table, a figure or an annex);
+3. at most 40 words long, the user's choice.
+
+A paragraph is a run of lines that aren't blank, so a blank line, or a
+line of code between two comments, ends one; in a document, a list item
+that follows an item at the same indentation starts a new one. A
+section is, in a document, the text from a heading (reStructuredText's
+underlined or overlined title, or Markdown's `#` line) to the next
+heading of the same or a higher level; in code, a comment block, a run
+of comment lines. So a list of sources under a heading such as
+"Locations", each item naming its document and page, cites every
+quotation in its items, and a comment that names its source once cites
+every quotation in it.
+
+The quotation's words are left out of the comparison, and the text
+before and after it is each checked alone, never as one run across it.
+A passage in a quotation that is not cited, or in a cited one over 40
+words, is reported, and the report says which.
+
+For example, this, from tcs-xtce's manual, passes, since its paragraph
+names a source, CCSDS 660.1-G-2, and a section in it:
+
+```rst
+``bitOrder`` says "whether the Most Significant Bit (MSB) or Least
+Significant Bit (LSB) is the first bit in the stream" of each group
+(CCSDS 660.1-G-2, 4.3.2.2.5.2).
+```
+
+A title passes too, whatever its length and without a place cited,
+where it is marked as one: in quotation marks, or in italics
+(reStructuredText's `*...*`, Markdown's `*...*` or `_..._`). A span
+marked so is a title where every word of four or more letters in it
+starts with a capital letter or a digit, or is a name the XTCE schemas
+define, and no sentence ends in it. A title is left out of the
+comparison as a quotation is. This passes, where the same words
+unmarked are a run of eight words in the Space Packet Protocol's own
+text:
+
+```rst
+CCSDS 133.0-B-2, *Space Packet Protocol*
+```
+
+There is no other way to let a passage through: no list of passages or
+files allowed.
+
+### Running it
+
+`bin/tcs-copy-check` builds the program with Cargo where it is out of
+date, and runs it from this checkout. It checks one of:
+
+- `--tracked`: every regular file git tracks in the current directory
+  and below;
+- `--staged`: every regular file staged for the next commit, as staged;
+- the files named, and the files in the directories named, walked
+  without following symbolic links.
+
+Each passage found is written as `file:line:`, then how many words it
+shares, the source and the words themselves; the program then says what
+to do: rewrite each passage in your own words from the facts it states,
+since changing a few words leaves it derived from the source. It exits 0
+where nothing is found, 1 where something is, and 2 where the check
+couldn't be made.
+
+A project uses it through a `copy-check` target in its Makefile, which
+the pre-commit hook runs with `COPY_CHECK=--staged`, and which `make
+check` runs too:
+
+```make
+# How copy-check chooses its files: --tracked for every file git tracks;
+# the pre-commit hook gives --staged.
+COPY_CHECK ?= --tracked
+
+.PHONY: copy-check
+copy-check:
+	"$(TCS_HELPERS)/bin/tcs-copy-check" \
+		--references "$(TCS_XTCE)/references" $(COPY_CHECK)
+```
+
+The library under it, `copy-check/src/lib.rs`, is the check itself, for
+Rust programs that check text of their own: the conformance suite's
+guard of its test purposes uses it through a path dependency on this
+checkout.
+
 ## Kernel dummy devices
 
 A dummy device is one the kernel makes under a real device's name, with
@@ -840,6 +1047,9 @@ together once `make hooks` has been run here.
 
 `make check` checks tcs-helpers itself. It runs:
 
+- `make copy-check`, the copy check of [The copy check](#the-copy-check)
+  over every file git tracks here, with the sources in `../tcs-xtce`'s
+  references, or `TCS_XTCE`'s;
 - `bin/operational-names --self-test`, which holds the rule to names it
   must judge rightly;
 - `bin/release-set --self-test`, which holds its reading of Cargo's and
@@ -847,6 +1057,8 @@ together once `make hooks` has been run here.
 - `bin/rust-current --self-test`, which holds its reading of `rustup
   check` to what rustup writes;
 - a compile of `third-party-notices.py`;
+- `cargo fmt --check`, `cargo clippy` with every warning an error, and
+  `cargo test` in `copy-check`;
 - shellcheck on every script, and on `links.sh.in` and `check.sh.in`
   with their placeholders filled in;
 - `tests/kernel-dummies-guard.sh`, which holds `kernel-dummies-guard` to

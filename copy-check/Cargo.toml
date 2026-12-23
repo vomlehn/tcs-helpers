@@ -1,0 +1,38 @@
+[package]
+name = "tcs-copy-check"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Finds text that shares a run of words with a third-party source"
+publish = false
+
+# The library: the check itself, which the conformance suite uses too.
+[lib]
+name = "tcs_copy_check"
+path = "src/lib.rs"
+
+# The command: reads its arguments and runs the library.
+[[bin]]
+name = "tcs-copy-check"
+path = "src/main.rs"
+
+[dependencies]
+# Reads the command line.
+clap = { version = "4", features = ["derive"] }
+# Finds XML tags, addresses and the citations beside quotations.
+regex = "1"
+# Reads the XML Schemas whose annotations are sources.
+roxmltree = "0.21"
+# Names each cached PDF text by the PDF's SHA-256, so that a changed PDF
+# is turned into text again.
+sha2 = "0.10"
+
+[lints.rust]
+missing_docs = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+# The TCS doc headers align each parameter's continuation lines with its
+# description, which clippy takes for an overindented list item; no form
+# meets both, so this one lint is allowed, as tcs-xtce allows it.
+doc_overindented_list_items = "allow"

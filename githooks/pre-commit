@@ -9,6 +9,11 @@
 # and the commit is refused if operational code would be built from code
 # with a non-operational name, or a directory is in no category.
 #
+# Then the copy check: where the commit adds or changes a file, and the
+# project's Makefile has a copy-check target, that target is run on the
+# staged files, and the commit is refused if one shares a run of words
+# with a third-party source.
+#
 # Then the pages: each page of a source the commit changes is rebuilt and
 # added to it.
 
@@ -29,6 +34,13 @@ sets='(^|/)(Cargo\.(toml|lock)|pyproject\.toml)$'
 if git diff --cached --name-only --diff-filter=ACMR | grep -qE "$sets" &&
    make -n release-set > /dev/null 2>&1; then
 	make --no-print-directory -s release-set
+fi
+
+# The copy check. The target is given COPY_CHECK=--staged, so that it
+# reads the staged files as staged. See "The copy check" in README.md.
+if [ -n "$(git diff --cached --name-only --diff-filter=ACM)" ] &&
+   make -n copy-check > /dev/null 2>&1; then
+	make --no-print-directory -s copy-check COPY_CHECK=--staged
 fi
 
 exec "$(dirname "$0")/../bin/html-pages" stage
