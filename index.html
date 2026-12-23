@@ -283,8 +283,16 @@ id="toc-naming-and-tagging-the-set">Naming and tagging the set</a></li>
 <li><a href="#moving-the-set" id="toc-moving-the-set">Moving the
 set</a></li>
 </ul></li>
-<li><a href="#the-copy-check" id="toc-the-copy-check">The copy
-check</a></li>
+<li><a href="#the-copy-check" id="toc-the-copy-check">The copy check</a>
+<ul>
+<li><a href="#what-is-compared" id="toc-what-is-compared">What is
+compared</a></li>
+<li><a href="#which-files-are-read-and-which-part"
+id="toc-which-files-are-read-and-which-part">Which files are read, and
+which part</a></li>
+<li><a href="#quotations" id="toc-quotations">Quotations</a></li>
+<li><a href="#running-it" id="toc-running-it">Running it</a></li>
+</ul></li>
 <li><a href="#kernel-dummy-devices" id="toc-kernel-dummy-devices">Kernel
 dummy devices</a></li>
 <li><a href="#troubleshooting"
@@ -1182,10 +1190,10 @@ manifest or lock file or a <code>pyproject.toml</code>.</p>
 <p>The TCS projects say things in their own words, never in a
 third-party source’s, nor in a close derivation of a source’s words:
 that is the user’s copyright rule. <code>bin/tcs-copy-check</code> holds
-a project’s files to it. It reports each passage that shares eight or
-more words in a row with one of these sources, all in tcs-xtce’s
-<code>references</code> directory, which its Makefile fetches
-(<code>make -C references editor ccsds</code>):</p>
+a project’s files to it. It reports each passage of prose that shares
+eight or more words in a row with one of these sources, all in
+tcs-xtce’s <code>references</code> directory, which its Makefile fetches
+(<code>make -C references all editor</code>):</p>
 <table>
 <caption>The sources the copy check reads</caption>
 <colgroup>
@@ -1203,6 +1211,11 @@ more words in a row with one of these sources, all in tcs-xtce’s
 <td><code>xtce-1.1.xsd</code>, <code>xtce-1.2.xsd</code>,
 <code>xtce-1.3.xsd</code></td>
 <td>The XTCE schemas; their annotations are the source</td>
+</tr>
+<tr>
+<td><code>xml.xsd</code></td>
+<td>W3C’s schema of the <code>xml:</code> attributes, which the XTCE
+schemas import; its annotations are the source</td>
 </tr>
 <tr>
 <td><code>XTCE-1.1.pdf</code>, <code>XTCE-1.2.pdf</code>,
@@ -1224,19 +1237,172 @@ more words in a row with one of these sources, all in tcs-xtce’s
 </tbody>
 </table>
 <p><code>SpaceSystem.xsd</code> and <code>XTCE.pdf</code> there are
-copies of the 1.3 files, and <code>xml.xsd</code> is W3C’s schema of the
-<code>xml:</code> attributes, not about XTCE; they are not read. A
-missing source stops the check with a message naming it: a check against
-fewer sources could pass a copy.</p>
+copies of the 1.3 files, and are not read. A missing source stops the
+check with a message naming it: a check against fewer sources could pass
+a copy.</p>
+<p>The PDFs are turned into text by <code>pdftotext</code>, from
+poppler-utils, run as a program of its own. The texts are cached in
+<code>copy-check/cache</code>, which git ignores, under names holding
+each PDF’s SHA-256, so a PDF that changes is read again.</p>
+<h2 id="what-is-compared">What is compared</h2>
 <p>Words are runs of letters and digits, lower-cased, so punctuation,
 case and line breaks don’t hide a copy. Eight words is the user’s
 choice: long enough that the common phrases any two texts on one subject
 share don’t trip it, and short enough to catch a sentence copied, or
 copied with a word or two changed.</p>
-<p>The PDFs are turned into text by <code>pdftotext</code>, from
-poppler-utils, run as a program of its own. The texts are cached in
-<code>copy-check/cache</code>, which git ignores, under names holding
-each PDF’s SHA-256, so a PDF that changes is read again.</p>
+<p>XML markup and addresses are taken out of the sources and of the text
+checked alike, since they are names and syntax that every text about
+XTCE shares: a tag, XML comment or declaration (<code>&lt;</code> and a
+letter, <code>/</code>, <code>?</code> or <code>!</code>, up to the next
+<code>&gt;</code>), and an address (a URI such as
+<code>https://...</code>, a <code>www.</code> name, or a
+<code>urn:</code>).</p>
+<h2 id="which-files-are-read-and-which-part">Which files are read, and
+which part</h2>
+<p>Only prose is read: whole documents, and the comments of code. The
+check knows a file’s kind by its name; a template ending in
+<code>.in</code> by its name without it; and a file with no extension by
+its <code>#!</code> line.</p>
+<table>
+<caption>The kinds of file the copy check reads</caption>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Files</th>
+<th>What is read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Documents</td>
+<td><code>.rst</code>, <code>.md</code>, <code>.txt</code>,
+<code>README</code></td>
+<td>All of it</td>
+</tr>
+<tr>
+<td>C, C++, Java, Slint</td>
+<td><code>.c</code>, <code>.cc</code>, <code>.cpp</code>,
+<code>.cxx</code>, <code>.h</code>, <code>.hh</code>, <code>.hpp</code>,
+<code>.java</code>, <code>.slint</code></td>
+<td><code>//</code> and <code>/* */</code> comments; not strings,
+characters or C++ raw strings</td>
+</tr>
+<tr>
+<td>CSS</td>
+<td><code>.css</code></td>
+<td><code>/* */</code> comments</td>
+</tr>
+<tr>
+<td>JavaScript</td>
+<td><code>.js</code>, <code>.mjs</code></td>
+<td>As C, and not template strings</td>
+</tr>
+<tr>
+<td>Rust</td>
+<td><code>.rs</code></td>
+<td><code>//</code> and nested <code>/* */</code> comments, doc comments
+among them; not strings, raw strings or characters</td>
+</tr>
+<tr>
+<td>Python</td>
+<td><code>.py</code>, <code>.pyi</code>, <code>#!</code> python</td>
+<td><code>#</code> comments and docstrings (a string that starts its
+line after a line ending in <code>:</code>, or before any code); not
+other strings</td>
+</tr>
+<tr>
+<td>Shell, RPM specs, container files</td>
+<td><code>.sh</code>, <code>.bash</code>, <code>.spec</code>,
+<code>Containerfile</code>, <code>Dockerfile</code>, <code>#!</code> sh,
+bash, dash, ksh, zsh, a first line <code># shellcheck shell=</code> sh,
+bash, dash or ksh</td>
+<td><code>#</code> comments where a word starts; not quoted strings or
+here-documents</td>
+</tr>
+<tr>
+<td>Makefiles</td>
+<td><code>Makefile</code>, <code>GNUmakefile</code>,
+<code>makefile</code>, <code>.mk</code></td>
+<td><code>#</code> comments, not escaped <code>\#</code>; a recipe line
+is read as shell</td>
+</tr>
+<tr>
+<td>TOML</td>
+<td><code>.toml</code></td>
+<td><code>#</code> comments; not strings</td>
+</tr>
+<tr>
+<td>YAML</td>
+<td><code>.yaml</code>, <code>.yml</code>, <code>.ytcs</code>,
+<code>.cff</code></td>
+<td><code>#</code> comments after white space; not quoted or block
+scalars</td>
+</tr>
+<tr>
+<td>Ruby</td>
+<td><code>.rb</code>, <code>#!</code> ruby</td>
+<td><code>#</code> comments and <code>=begin</code> blocks</td>
+</tr>
+<tr>
+<td>expectb, CMake</td>
+<td><code>.expectb</code>, <code>CMakeLists.txt</code></td>
+<td><code>#</code> comments; not strings</td>
+</tr>
+</tbody>
+</table>
+<p>Every other file is not read: XML documents (XTCE,
+<code>.xtcs</code>, schemas, SVG, HTML), whose words are names and
+values; data, such as JSON and expected test output; and files that
+aren’t UTF-8 text. The check ends by saying how many files it read the
+prose of, and how many it didn’t, by extension.</p>
+<p>Generated files are not read either, since their reference is what
+they were made from. A file is generated where <code>@generated</code>
+is in its first five lines (the marker generated code carries, searched
+as far as rustfmt’s <code>format_generated_files</code> searches), or
+where a directory above it holds <code>objects.inv</code>, which Sphinx
+writes into every HTML build, so a committed Sphinx build is left out
+whole.</p>
+<p>Wherever the files come from, the check also leaves out license texts
+(<code>LICENSE</code> and <code>LICENSE-*</code>) and anything in a
+directory named <code>.git</code>, <code>target</code> (Cargo’s build
+output), <code>cfs</code> or <code>fprime</code> (vendored cFS and F´,
+which are never edited).</p>
+<h2 id="quotations">Quotations</h2>
+<p>A quotation that is itself the point, as a review quotes the text it
+reviews, may stay, briefly and attributed. A passage is not reported
+where its words are in a quotation that is:</p>
+<ol type="1">
+<li>in quotation marks: a straight <code>"</code> opens it and the next
+<code>"</code> closes it, or a curly <code>“</code> opens it and
+<code>”</code> closes it, within one paragraph;</li>
+<li>cited: its paragraph, outside its quotations, names a source (XTCE,
+CCSDS, a CCSDS book’s number such as 660.1-G-2, the Green Book,
+<code>xml.xsd</code> or W3C) and a place in it (a section, as “section
+3.3”, “§3.3” or a number of three or more parts such as 3.3.1; a page,
+as “p. 3-2”, “pp. 4” or “page 12”; a line, as “line 687”; a table, a
+figure or an annex);</li>
+<li>at most 40 words long, the user’s choice.</li>
+</ol>
+<p>A paragraph is a run of lines each holding a letter or digit, so a
+blank line, or a line of code between two comments, ends one. The
+quotation’s words are left out of the comparison, and the text before
+and after it is each checked alone, never as one run across it. A
+passage in a quotation that is not cited, or in a cited one over 40
+words, is reported, and the report says which.</p>
+<p>For example, this, from tcs-xtce’s manual, passes, since its
+paragraph names a source, CCSDS 660.1-G-2, and a section in it:</p>
+<div class="sourceCode" id="cb22"><pre
+class="sourceCode rst"><code class="sourceCode rest"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="dt">``bitOrder``</span> says &quot;whether the Most Significant Bit (MSB) or Least</span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>Significant Bit (LSB) is the first bit in the stream&quot; of each group</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>(CCSDS 660.1-G-2, 4.3.2.2.5.2).</span></code></pre></div>
+<p>There is no other way to let a passage through: no list of passages
+or files allowed.</p>
+<h2 id="running-it">Running it</h2>
 <p><code>bin/tcs-copy-check</code> builds the program with Cargo where
 it is out of date, and runs it from this checkout. It checks one of:</p>
 <ul>
@@ -1247,17 +1413,12 @@ commit, as staged;</li>
 <li>the files named, and the files in the directories named, walked
 without following symbolic links.</li>
 </ul>
-<p>Wherever the files come from, the check leaves out license texts
-(<code>LICENSE</code> and <code>LICENSE-*</code>) and anything in a
-directory named <code>.git</code>, <code>target</code> (Cargo’s build
-output), <code>cfs</code> or <code>fprime</code> (vendored cFS and F´,
-which are never edited). Files that aren’t UTF-8 text, such as images,
-are not read, and their number is said. Each passage found is written as
-<code>file:line:</code>, then how many words it shares, the source and
-the words themselves; the program then says what to do: rewrite each
-passage in your own words from the facts it states, since changing a few
-words leaves it derived from the source. It exits 0 where nothing is
-found, 1 where something is, and 2 where the check couldn’t be made.</p>
+<p>Each passage found is written as <code>file:line:</code>, then how
+many words it shares, the source and the words themselves; the program
+then says what to do: rewrite each passage in your own words from the
+facts it states, since changing a few words leaves it derived from the
+source. It exits 0 where nothing is found, 1 where something is, and 2
+where the check couldn’t be made.</p>
 <p>A project uses it through a <code>copy-check</code> target in its
 Makefile, which the pre-commit hook runs with
 <code>COPY_CHECK=--staged</code>, and which <code>make check</code> runs
@@ -1271,8 +1432,9 @@ copy-check:
     &quot;$(TCS_HELPERS)/bin/tcs-copy-check&quot; \
         --references &quot;$(TCS_XTCE)/references&quot; $(COPY_CHECK)</code></pre>
 <p>The library under it, <code>copy-check/src/lib.rs</code>, is the
-check itself, for Rust programs that run it on text of their own, as the
-conformance suite’s guard of its test purposes is to.</p>
+check itself, for Rust programs that check text of their own: the
+conformance suite’s guard of its test purposes uses it through a path
+dependency on this checkout.</p>
 <h1 id="kernel-dummy-devices">Kernel dummy devices</h1>
 <p>A dummy device is one the kernel makes under a real device’s name,
 with no hardware behind it: a virtual CAN bus (<code>vcan</code>), a
@@ -1331,20 +1493,20 @@ them.</p></li>
 <li><p><strong>They are their owner’s alone.</strong> Each refuses to
 run while any file of the set can be read, written or run by anyone but
 its owner, which a checkout leaves them, and says what to run:</p>
-<div class="sourceCode" id="cb23"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb <span class="dt">\</span></span>
-<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>    mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb <span class="dt">\</span></span>
-<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a>    rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule</span></code></pre></div></li>
+<div class="sourceCode" id="cb24"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb <span class="dt">\</span></span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>    mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb <span class="dt">\</span></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>    rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule</span></code></pre></div></li>
 <li><p><strong>They run in a virtual machine.</strong> Tests make their
 dummy devices in a throwaway virtual machine, where root is that
 machine’s own: tcspecial’s <code>make kernel-dummies-test</code> does.
 On a machine that is not a virtual machine they refuse, unless
 <code>--on-this-host</code> comes first, for an example flown on a
 desk:</p>
-<div class="sourceCode" id="cb24"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/mk-kernel-dummies <span class="at">--on-this-host</span> gpio</span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/rm-kernel-dummies <span class="at">--on-this-host</span> gpio</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/mk-kernel-dummies <span class="at">--on-this-host</span> gpio</span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/rm-kernel-dummies <span class="at">--on-this-host</span> gpio</span></code></pre></div>
 <p>Nothing made survives a reboot.</p></li>
 </ol>
 <h1 id="troubleshooting">Troubleshooting</h1>
@@ -1416,8 +1578,8 @@ again.</p></li>
 <h1 id="uninstalling">Uninstalling</h1>
 <p>Since nothing is installed, removing tcs-helpers is removing its
 checkout:</p>
-<div class="sourceCode" id="cb25"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
 <p>The projects then cannot build their packages until it is cloned
 again; everything else they do – building, testing, their own
 documentation – does not use it.</p>
@@ -1426,9 +1588,9 @@ documentation – does not use it.</p>
 in <code>~/bin</code> and an empty <code>~/lib/tcs-helpers</code>. On a
 machine where that was done, remove them before removing the
 checkout:</p>
-<div class="sourceCode" id="cb26"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>That removes <code>~/bin/tcs-helpers</code> and
 <code>~/lib/tcs-helpers</code>, or the same under the
 <code>PREFIX</code>, <code>BINDIR</code> and <code>DATADIR</code> that

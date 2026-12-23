@@ -678,13 +678,14 @@ a commit changes a Cargo manifest or lock file or a `pyproject.toml`.
 The TCS projects say things in their own words, never in a third-party
 source's, nor in a close derivation of a source's words: that is the
 user's copyright rule. `bin/tcs-copy-check` holds a project's files to
-it. It reports each passage that shares eight or more words in a row
-with one of these sources, all in tcs-xtce's `references` directory,
-which its Makefile fetches (`make -C references editor ccsds`):
+it. It reports each passage of prose that shares eight or more words in
+a row with one of these sources, all in tcs-xtce's `references`
+directory, which its Makefile fetches (`make -C references all editor`):
 
 | File | What it is |
 |---|---|
 | `xtce-1.1.xsd`, `xtce-1.2.xsd`, `xtce-1.3.xsd` | The XTCE schemas; their annotations are the source |
+| `xml.xsd` | W3C's schema of the `xml:` attributes, which the XTCE schemas import; its annotations are the source |
 | `XTCE-1.1.pdf`, `XTCE-1.2.pdf`, `XTCE-1.3.pdf` | The XTCE specifications |
 | `CCSDS-133x0b2e2.pdf` | CCSDS 133.0-B-2, the Space Packet Protocol |
 | `CCSDS-660x0b2.pdf` | CCSDS 660.0-B-2, CCSDS's adoption of XTCE 1.2 |
@@ -693,9 +694,15 @@ which its Makefile fetches (`make -C references editor ccsds`):
 Table: The sources the copy check reads
 
 `SpaceSystem.xsd` and `XTCE.pdf` there are copies of the 1.3 files, and
-`xml.xsd` is W3C's schema of the `xml:` attributes, not about XTCE; they
 are not read. A missing source stops the check with a message naming it:
 a check against fewer sources could pass a copy.
+
+The PDFs are turned into text by `pdftotext`, from poppler-utils, run as
+a program of its own. The texts are cached in `copy-check/cache`, which
+git ignores, under names holding each PDF's SHA-256, so a PDF that
+changes is read again.
+
+### What is compared
 
 Words are runs of letters and digits, lower-cased, so punctuation, case
 and line breaks don't hide a copy. Eight words is the user's choice:
@@ -703,10 +710,89 @@ long enough that the common phrases any two texts on one subject share
 don't trip it, and short enough to catch a sentence copied, or copied
 with a word or two changed.
 
-The PDFs are turned into text by `pdftotext`, from poppler-utils, run as
-a program of its own. The texts are cached in `copy-check/cache`, which
-git ignores, under names holding each PDF's SHA-256, so a PDF that
-changes is read again.
+XML markup and addresses are taken out of the sources and of the text
+checked alike, since they are names and syntax that every text about
+XTCE shares: a tag, XML comment or declaration (`<` and a letter, `/`,
+`?` or `!`, up to the next `>`), and an address (a URI such as
+`https://...`, a `www.` name, or a `urn:`).
+
+### Which files are read, and which part
+
+Only prose is read: whole documents, and the comments of code. The
+check knows a file's kind by its name; a template ending in `.in` by its
+name without it; and a file with no extension by its `#!` line.
+
+| Kind | Files | What is read |
+|---|---|---|
+| Documents | `.rst`, `.md`, `.txt`, `README` | All of it |
+| C, C++, Java, Slint | `.c`, `.cc`, `.cpp`, `.cxx`, `.h`, `.hh`, `.hpp`, `.java`, `.slint` | `//` and `/* */` comments; not strings, characters or C++ raw strings |
+| CSS | `.css` | `/* */` comments |
+| JavaScript | `.js`, `.mjs` | As C, and not template strings |
+| Rust | `.rs` | `//` and nested `/* */` comments, doc comments among them; not strings, raw strings or characters |
+| Python | `.py`, `.pyi`, `#!` python | `#` comments and docstrings (a string that starts its line after a line ending in `:`, or before any code); not other strings |
+| Shell, RPM specs, container files | `.sh`, `.bash`, `.spec`, `Containerfile`, `Dockerfile`, `#!` sh, bash, dash, ksh, zsh, a first line `# shellcheck shell=` sh, bash, dash or ksh | `#` comments where a word starts; not quoted strings or here-documents |
+| Makefiles | `Makefile`, `GNUmakefile`, `makefile`, `.mk` | `#` comments, not escaped `\#`; a recipe line is read as shell |
+| TOML | `.toml` | `#` comments; not strings |
+| YAML | `.yaml`, `.yml`, `.ytcs`, `.cff` | `#` comments after white space; not quoted or block scalars |
+| Ruby | `.rb`, `#!` ruby | `#` comments and `=begin` blocks |
+| expectb, CMake | `.expectb`, `CMakeLists.txt` | `#` comments; not strings |
+
+Table: The kinds of file the copy check reads
+
+Every other file is not read: XML documents (XTCE, `.xtcs`, schemas,
+SVG, HTML), whose words are names and values; data, such as JSON and
+expected test output; and files that aren't UTF-8 text. The check ends
+by saying how many files it read the prose of, and how many it didn't,
+by extension.
+
+Generated files are not read either, since their reference is what they
+were made from. A file is generated where `@generated` is in its first
+five lines (the marker generated code carries, searched as far as
+rustfmt's `format_generated_files` searches), or where a directory above
+it holds `objects.inv`, which Sphinx writes into every HTML build, so a
+committed Sphinx build is left out whole.
+
+Wherever the files come from, the check also leaves out license texts
+(`LICENSE` and `LICENSE-*`) and anything in a directory named `.git`,
+`target` (Cargo's build output), `cfs` or `fprime` (vendored cFS and F´,
+which are never edited).
+
+### Quotations
+
+A quotation that is itself the point, as a review quotes the text it
+reviews, may stay, briefly and attributed. A passage is not reported
+where its words are in a quotation that is:
+
+1. in quotation marks: a straight `"` opens it and the next `"` closes
+   it, or a curly `“` opens it and `”` closes it, within one paragraph;
+2. cited: its paragraph, outside its quotations, names a source (XTCE,
+   CCSDS, a CCSDS book's number such as 660.1-G-2, the Green Book,
+   `xml.xsd` or W3C) and a place in it (a section, as "section 3.3",
+   "§3.3" or a number of three or more parts such as 3.3.1; a page, as
+   "p. 3-2", "pp. 4" or "page 12"; a line, as "line 687"; a table, a
+   figure or an annex);
+3. at most 40 words long, the user's choice.
+
+A paragraph is a run of lines each holding a letter or digit, so a blank
+line, or a line of code between two comments, ends one. The quotation's
+words are left out of the comparison, and the text before and after it
+is each checked alone, never as one run across it. A passage in a
+quotation that is not cited, or in a cited one over 40 words, is
+reported, and the report says which.
+
+For example, this, from tcs-xtce's manual, passes, since its paragraph
+names a source, CCSDS 660.1-G-2, and a section in it:
+
+```rst
+``bitOrder`` says "whether the Most Significant Bit (MSB) or Least
+Significant Bit (LSB) is the first bit in the stream" of each group
+(CCSDS 660.1-G-2, 4.3.2.2.5.2).
+```
+
+There is no other way to let a passage through: no list of passages or
+files allowed.
+
+### Running it
 
 `bin/tcs-copy-check` builds the program with Cargo where it is out of
 date, and runs it from this checkout. It checks one of:
@@ -717,16 +803,12 @@ date, and runs it from this checkout. It checks one of:
 - the files named, and the files in the directories named, walked
   without following symbolic links.
 
-Wherever the files come from, the check leaves out license texts
-(`LICENSE` and `LICENSE-*`) and anything in a directory named `.git`,
-`target` (Cargo's build output), `cfs` or `fprime` (vendored cFS and F´,
-which are never edited). Files that aren't UTF-8 text, such as images,
-are not read, and their number is said. Each passage found is written
-as `file:line:`, then how many words it shares, the source and the words
-themselves; the program then says what to do: rewrite each passage in
-your own words from the facts it states, since changing a few words
-leaves it derived from the source. It exits 0 where nothing is found, 1
-where something is, and 2 where the check couldn't be made.
+Each passage found is written as `file:line:`, then how many words it
+shares, the source and the words themselves; the program then says what
+to do: rewrite each passage in your own words from the facts it states,
+since changing a few words leaves it derived from the source. It exits 0
+where nothing is found, 1 where something is, and 2 where the check
+couldn't be made.
 
 A project uses it through a `copy-check` target in its Makefile, which
 the pre-commit hook runs with `COPY_CHECK=--staged`, and which `make
@@ -744,8 +826,9 @@ copy-check:
 ```
 
 The library under it, `copy-check/src/lib.rs`, is the check itself, for
-Rust programs that run it on text of their own, as the conformance
-suite's guard of its test purposes is to.
+Rust programs that check text of their own: the conformance suite's
+guard of its test purposes uses it through a path dependency on this
+checkout.
 
 ## Kernel dummy devices
 

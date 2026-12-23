@@ -14,11 +14,15 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use roxmltree::Document;
+use roxmltree::{Document, ParsingOptions};
 
 pub mod files;
 pub mod pdf;
+pub mod prose;
 pub mod references;
+pub mod text;
+
+use text::{QUOTATION_WORDS, Quotation, Word, quotations, strip, words};
 
 /// The fewest words in a row shared with a source that the check
 /// reports.
@@ -113,6 +117,20 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Whether a passage found is in a quotation, and of what kind.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Quoted {
+    /// It is not all inside one quotation.
+    No,
+    /// It is in a quotation with no citation beside it: no source and
+    /// place named in its paragraph.
+    Uncited,
+    /// It is in a cited quotation of more than
+    /// [`text::QUOTATION_WORDS`] words, this many.
+    TooLong(usize),
+}
+
 /// One passage of a checked text that shares [`RUN`] or more words in a
 /// row with a source.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -125,6 +143,8 @@ pub struct Hit {
     /// The name of a source the run's first [`RUN`] words are in, as
     /// given to [`Guard::add`].
     pub source: String,
+    /// Whether the passage is in a quotation.
+    pub quoted: Quoted,
 }
 
 /// Every run of [`RUN`] words the sources hold, and which source each is
@@ -138,44 +158,35 @@ pub struct Guard {
     sources: Vec<String>,
 }
 
-/// Splits a text into words: runs of letters and digits, lower-cased,
-/// each with the line, counted from 1, it is on.
-///
-/// # Arguments
-///
-/// * `text` - the text.
-///
-/// # Returns
-///
-/// The words and their lines, in order.
-fn words(text: &str) -> Vec<(String, usize)> {
-    let mut out = Vec::new();
-    for (n, line) in text.split('\n').enumerate() {
-        for w in line.split(|c: char| !c.is_alphanumeric()) {
-            if !w.is_empty() {
-                out.push((w.to_lowercase(), n + 1));
-            }
-        }
-    }
-    out
-}
-
 /// Joins a window of words by single spaces.
 ///
 /// # Arguments
 ///
-/// * `w` - the words and their lines.
+/// * `w` - the words.
 ///
 /// # Returns
 ///
 /// The words alone, joined.
-fn join(w: &[(String, usize)]) -> String {
-    let v: Vec<&str> = w.iter().map(|(s, _)| s.as_str()).collect();
+fn join(w: &[Word]) -> String {
+    let v: Vec<&str> = w.iter().map(|w| w.word.as_str()).collect();
     v.join(" ")
 }
 
 impl Guard {
-    /// Adds a source's text.
+    /// Adds the runs of a text to a source already named.
+    ///
+    /// # Arguments
+    ///
+    /// * `index` - the source's index in `sources`.
+    /// * `text`  - the text, markup and addresses still in it.
+    fn add_runs(&mut self, index: usize, text: &str) {
+        for run in words(&strip(text)).windows(RUN) {
+            self.runs.entry(join(run)).or_insert(index);
+        }
+    }
+
+    /// Adds a source's text. XML markup and addresses in it are not
+    /// words of the source ([`text::strip`]).
     ///
     /// # Arguments
     ///
@@ -185,9 +196,7 @@ impl Guard {
     pub fn add(&mut self, name: &str, text: &str) {
         let index = self.sources.len();
         self.sources.push(name.to_string());
-        for run in words(text).windows(RUN) {
-            self.runs.entry(join(run)).or_insert(index);
-        }
+        self.add_runs(index, text);
     }
 
     /// Adds the annotations of an XML Schema as a source: the text of
@@ -202,9 +211,17 @@ impl Guard {
     ///
     /// [`Error::Schema`], naming `name`, where the text isn't XML.
     pub fn add_schema(&mut self, name: &str, text: &str) -> Result<(), Error> {
-        let doc = Document::parse(text).map_err(|e| Error::Schema {
-            path: name.to_string(),
-            message: e.to_string(),
+        // W3C's xml.xsd starts with a document type declaration, which
+        // roxmltree reads only when allowed; it never fetches anything.
+        let opts = ParsingOptions {
+            allow_dtd: true,
+            ..ParsingOptions::default()
+        };
+        let doc = Document::parse_with_options(text, opts).map_err(|e| {
+            Error::Schema {
+                path: name.to_string(),
+                message: e.to_string(),
+            }
         })?;
         let index = self.sources.len();
         self.sources.push(name.to_string());
@@ -215,9 +232,7 @@ impl Guard {
             .filter(|n| n.tag_name().name() == "documentation")
         {
             let t: String = n.descendants().filter_map(|c| c.text()).collect();
-            for run in words(&t).windows(RUN) {
-                self.runs.entry(join(run)).or_insert(index);
-            }
+            self.add_runs(index, &t);
         }
         Ok(())
     }
@@ -232,7 +247,7 @@ impl Guard {
         self.runs.is_empty()
     }
 
-    /// Finds the first run of [`RUN`] words a text shares with a source.
+    /// Finds the first passage of a text that [`Guard::hits`] reports.
     ///
     /// # Arguments
     ///
@@ -240,17 +255,19 @@ impl Guard {
     ///
     /// # Returns
     ///
-    /// The run, or `None` where the text shares none.
+    /// The passage's shared run, or `None` where there is none.
     pub fn copied(&self, text: &str) -> Option<String> {
-        words(text)
-            .windows(RUN)
-            .map(join)
-            .find(|r| self.runs.contains_key(r))
+        self.hits(text).into_iter().next().map(|h| h.run)
     }
 
     /// Finds every passage of a text that shares [`RUN`] or more words in
-    /// a row with a source. Overlapping and adjoining shared runs are
-    /// reported as one passage, the longest run they make together.
+    /// a row with a source. XML markup and addresses are taken out first
+    /// ([`text::strip`]). Overlapping and adjoining shared runs make one
+    /// passage, the longest run they make together. The words of a
+    /// cited quotation of at most [`text::QUOTATION_WORDS`] words, a fair
+    /// one ([`text::quotations`]), are not compared, and no run is made
+    /// across one: the text before it and the text after it are each
+    /// checked alone.
     ///
     /// # Arguments
     ///
@@ -260,8 +277,45 @@ impl Guard {
     ///
     /// The passages, in the order they are in the text.
     pub fn hits(&self, text: &str) -> Vec<Hit> {
-        let w = words(text);
+        let stripped = strip(text);
+        let quotes = quotations(&stripped);
+        let fair = |at: usize| {
+            quotes.iter().any(|q| {
+                q.cited
+                    && q.words <= QUOTATION_WORDS
+                    && q.start <= at
+                    && at < q.end
+            })
+        };
+        // A fair quotation's words are the source's, attributed: they are
+        // left out, and the text on each side of one is checked on its
+        // own, never as one run with the other side.
         let mut out = Vec::new();
+        let mut chunk = Vec::new();
+        for w in words(&stripped) {
+            if fair(w.at) {
+                if !chunk.is_empty() {
+                    self.hits_in(&chunk, &quotes, &mut out);
+                    chunk.clear();
+                }
+            } else {
+                chunk.push(w);
+            }
+        }
+        self.hits_in(&chunk, &quotes, &mut out);
+        out
+    }
+
+    /// Finds the passages of a run of words, none of them in a fair
+    /// quotation, that share [`RUN`] or more words with a source.
+    ///
+    /// # Arguments
+    ///
+    /// * `w`      - the words.
+    /// * `quotes` - the text's quotations, to say whether a passage is
+    ///              in one.
+    /// * `out`    - where to add the passages found.
+    fn hits_in(&self, w: &[Word], quotes: &[Quotation], out: &mut Vec<Hit>) {
         let mut i = 0;
         while i + RUN <= w.len() {
             let Some(&src) = self.runs.get(&join(&w[i..i + RUN])) else {
@@ -275,14 +329,23 @@ impl Guard {
             {
                 end += 1;
             }
+            let (first, last) = (w[i].at, w[end - 1].at);
+            let quoted = match quotes
+                .iter()
+                .find(|q| q.start <= first && last < q.end)
+            {
+                None => Quoted::No,
+                Some(q) if !q.cited => Quoted::Uncited,
+                Some(q) => Quoted::TooLong(q.words),
+            };
             out.push(Hit {
-                line: w[i].1,
+                line: w[i].line,
                 run: join(&w[i..end]),
                 source: self.sources[src].clone(),
+                quoted,
             });
             i = end;
         }
-        out
     }
 }
 
@@ -367,11 +430,13 @@ mod tests {
                           nine"
                         .into(),
                     source: "A".into(),
+                    quoted: Quoted::No,
                 },
                 Hit {
                     line: 4,
                     run: "alpha beta gamma delta epsilon zeta eta theta".into(),
                     source: "B".into(),
+                    quoted: Quoted::No,
                 },
             ]
         );
@@ -395,5 +460,83 @@ mod tests {
         fn shareable<T: Send + Sync>() {}
         shareable::<Guard>();
         shareable::<Error>();
+    }
+
+    /// XML markup and addresses are in neither the sources nor the text
+    /// checked, so a namespace shared with a source's example is no
+    /// copy.
+    #[test]
+    fn markup_and_addresses_are_not_words() {
+        let mut g = Guard::default();
+        g.add(
+            "ex",
+            "<SpaceSystem xmlns:xtce=\"http://www.omg.org/spec/XTCE/20180204\" \
+             xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
+        );
+        assert!(g.is_empty());
+        let mut g = Guard::default();
+        g.add("src", "one two three four five six seven eight");
+        assert!(
+            g.copied(
+                "one two <b>three</b> four five https://x.org six \
+                      seven eight"
+            )
+            .is_some()
+        );
+    }
+
+    /// A passage in a cited quotation of at most 40 words passes; in a
+    /// longer cited one, or an uncited one, it is reported, saying so.
+    #[test]
+    fn cited_short_quotations_pass() {
+        let src = "one two three four five six seven eight";
+        let mut g = Guard::default();
+        g.add("src", src);
+        assert!(
+            g.hits(&format!("XTCE 1.2, section 4.1.2: \"{src}\""))
+                .is_empty()
+        );
+        let long = format!("{src}{}", " more".repeat(QUOTATION_WORDS));
+        let h = g.hits(&format!("XTCE 1.2, section 4.1.2: \"{long}\""));
+        assert_eq!(h[0].quoted, Quoted::TooLong(QUOTATION_WORDS + 8));
+        let h = g.hits(&format!("XTCE says \"{src}\""));
+        assert_eq!(h[0].quoted, Quoted::Uncited);
+        let h = g.hits(&format!("XTCE 1.2, section 4.1.2: \"one\" {src}"));
+        assert_eq!(h[0].quoted, Quoted::No);
+    }
+
+    /// A schema with a document type declaration, as W3C's xml.xsd has,
+    /// is read.
+    #[test]
+    fn reads_a_schema_with_a_doctype() {
+        let mut g = Guard::default();
+        g.add_schema(
+            "xml.xsd",
+            r#"<?xml version="1.0"?>
+            <!DOCTYPE xs:schema [ <!ELEMENT x ANY> ]>
+            <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+            <xs:annotation><xs:documentation>one two three four five six
+            seven eight</xs:documentation></xs:annotation></xs:schema>"#,
+        )
+        .unwrap();
+        assert!(!g.is_empty());
+    }
+
+    /// Words just outside a fair quotation don't join its words to make
+    /// a run: the two words before it and the six after are each too
+    /// few; but eight unquoted words after one are still found.
+    #[test]
+    fn fair_quotations_split_runs() {
+        let src = "a b c d e f g h i j k l m n o p";
+        let mut g = Guard::default();
+        g.add("src", src);
+        let cite = "XTCE 1.2, section 4.1.2:";
+        assert!(
+            g.hits(&format!("{cite} a b \"c d e\" f g h i j k"))
+                .is_empty()
+        );
+        let h = g.hits(&format!("{cite} \"a b\" c d e f g h i j"));
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].run, "c d e f g h i j");
     }
 }

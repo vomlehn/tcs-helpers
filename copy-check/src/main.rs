@@ -3,12 +3,14 @@
 //! reads its arguments and runs the library, `tcs_copy_check`, which does
 //! the work.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{ArgGroup, Parser};
 
-use tcs_copy_check::{Error, Hit, RUN, files, references};
+use tcs_copy_check::text::QUOTATION_WORDS;
+use tcs_copy_check::{Error, Hit, Quoted, RUN, files, prose, references};
 
 /// The most words of a shared run a report shows; the rest are counted.
 const SHOWN: usize = 24;
@@ -59,13 +61,27 @@ fn report(path: &Path, hit: &Hit) {
     } else {
         hit.run.clone()
     };
+    let note = match hit.quoted {
+        Quoted::Uncited => format!(
+            " It is in quotation marks, but its paragraph names no source \
+             and place in it, so it isn't a cited quotation; to quote, \
+             cite the source and the section, page or line beside it, \
+             in at most {QUOTATION_WORDS} words."
+        ),
+        Quoted::TooLong(n) => format!(
+            " It is in a cited quotation of {n} words; a quotation may \
+             have at most {QUOTATION_WORDS}."
+        ),
+        _ => String::new(),
+    };
     println!(
-        "{}:{}: {} words in a row are the same as in {}: \"{}\"",
+        "{}:{}: {} words in a row are the same as in {}: \"{}\"{}",
         path.display(),
         hit.line,
         words.len(),
         hit.source,
-        shown
+        shown,
+        note
     );
 }
 
@@ -94,6 +110,9 @@ fn run(args: &Args) -> Result<usize, Error> {
     };
     let mut found = 0;
     let mut not_text = 0;
+    let mut generated = 0;
+    // The kinds of file not read, by extension, and how many of each.
+    let mut not_read: BTreeMap<String, usize> = BTreeMap::new();
     for p in &list {
         let bytes = if args.staged {
             files::staged_contents(Path::new(""), p)?
@@ -107,18 +126,38 @@ fn run(args: &Args) -> Result<usize, Error> {
             not_text += 1;
             continue;
         };
-        for h in guard.hits(&text) {
+        if files::generated(p, &text) {
+            generated += 1;
+            continue;
+        }
+        let Some(kind) = prose::kind(p, &text) else {
+            let ext = p.extension().map_or_else(
+                || "no extension".to_string(),
+                |e| format!(".{}", e.to_string_lossy()),
+            );
+            *not_read.entry(ext).or_default() += 1;
+            continue;
+        };
+        for h in guard.hits(&prose::extract(kind, &text)) {
             report(p, &h);
             found += 1;
         }
     }
-    if not_text > 0 {
-        eprintln!(
-            "tcs-copy-check: {not_text} of the {} files aren't UTF-8 text, \
-             such as images and PDFs, and weren't read",
-            list.len()
-        );
-    }
+    let skipped: usize = not_read.values().sum();
+    eprintln!(
+        "tcs-copy-check: read the prose of {} of {} files; not read: \
+         {generated} generated, {not_text} not UTF-8 text, {skipped} of \
+         kinds the check does not read{}",
+        list.len() - generated - not_text - skipped,
+        list.len(),
+        if skipped == 0 {
+            String::new()
+        } else {
+            let v: Vec<String> =
+                not_read.iter().map(|(k, n)| format!("{k} {n}")).collect();
+            format!(" ({})", v.join(", "))
+        }
+    );
     Ok(found)
 }
 

@@ -19,6 +19,8 @@ path = "src/main.rs"
 [dependencies]
 # Reads the command line.
 clap = { version = "4", features = ["derive"] }
+# Finds XML tags, addresses and the citations beside quotations.
+regex = "1"
 # Reads the XML Schemas whose annotations are sources.
 roxmltree = "0.21"
 # Names each cached PDF text by the PDF's SHA-256, so that a changed PDF

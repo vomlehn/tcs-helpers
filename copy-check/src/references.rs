@@ -2,11 +2,11 @@
 //! text in tcs-xtce's `references` directory, which its Makefile fetches.
 //!
 //! All are third-party works: the XTCE schemas and specifications are
-//! the Object Management Group's, and the books are CCSDS's. Two files
-//! there are left out as copies of others: `SpaceSystem.xsd` is the
-//! newest schema, `xtce-1.3.xsd`, and `XTCE.pdf` the newest
-//! specification, `XTCE-1.3.pdf`. `xml.xsd`, the W3C schema of the `xml:`
-//! attributes, is left out as not about XTCE.
+//! the Object Management Group's, the books are CCSDS's, and `xml.xsd`,
+//! the schema of the `xml:` attributes, is W3C's. Two files there are
+//! left out as copies of others: `SpaceSystem.xsd` is the newest schema,
+//! `xtce-1.3.xsd`, and `XTCE.pdf` the newest specification,
+//! `XTCE-1.3.pdf`.
 
 use std::fs;
 use std::path::Path;
@@ -21,7 +21,9 @@ struct Source {
     title: &'static str,
 }
 
-/// The schemas whose annotations are sources, oldest first.
+/// The schemas whose annotations are sources: the XTCE schemas, oldest
+/// first, then W3C's schema of the `xml:` attributes, which the XTCE
+/// schemas import.
 const SCHEMAS: &[Source] = &[
     Source {
         file: "xtce-1.1.xsd",
@@ -34,6 +36,10 @@ const SCHEMAS: &[Source] = &[
     Source {
         file: "xtce-1.3.xsd",
         title: "the XTCE 1.3 schema's annotations",
+    },
+    Source {
+        file: "xml.xsd",
+        title: "W3C's schema of the xml: attributes, its annotations",
     },
 ];
 
@@ -67,8 +73,8 @@ const PDFS: &[Source] = &[
 ];
 
 /// What to do about a source missing from the references directory.
-const FETCH: &str = "fetch the sources with `make -C references editor \
-                     ccsds` in a tcs-xtce checkout, and give the check its \
+const FETCH: &str = "fetch the sources with `make -C references all \
+                     editor` in a tcs-xtce checkout, and give the check its \
                      references directory with --references DIR";
 
 /// Reads every source in a references directory.
