@@ -14,7 +14,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use roxmltree::{Document, ParsingOptions};
 
 pub mod files;
@@ -38,6 +40,36 @@ use text::{
 /// texts on one subject share, don't trip it, and short enough to catch
 /// a sentence copied, or copied with a word or two changed.
 pub const RUN: usize = 8;
+
+/// The names of the standards bodies the sources come from, each in
+/// full and as its initials, alphabetical. A name is a fact, which any
+/// text about XTCE may give: its words are left out of the comparison
+/// as a fair quotation's are (the user's decision Q133, 2026-12-22).
+/// This is a list of names, never of passages.
+pub const STANDARDS_BODIES: [&str; 6] = [
+    "CCSDS",
+    "Consultative Committee for Space Data Systems",
+    "OMG",
+    "Object Management Group",
+    "W3C",
+    "World Wide Web Consortium",
+];
+
+/// Finds [`STANDARDS_BODIES`] in a text, case ignored, as whole words,
+/// with any run of white space between their words.
+static BODY: LazyLock<Regex> = LazyLock::new(|| {
+    let names: Vec<String> = STANDARDS_BODIES
+        .iter()
+        .map(|n| {
+            n.split(' ')
+                .map(regex::escape)
+                .collect::<Vec<_>>()
+                .join(r"\s+")
+        })
+        .collect();
+    Regex::new(&format!(r"(?i)\b(?:{})\b", names.join("|")))
+        .expect("BODY is a regex")
+});
 
 /// What went wrong in reading a source or a file to check.
 #[derive(Debug)]
@@ -404,11 +436,25 @@ impl Guard {
                 .into_iter()
                 .filter(|r| self.title(&stripped[r.clone()])),
         );
-        // The text on each side of a span left out is checked on its own,
-        // never as one run with the other side.
+        left_out.extend(BODY.find_iter(&stripped).map(|m| m.range()));
+        // The comment block each word is in, for code: a run never
+        // crosses from one comment to the next (Q133).
+        let block = |w: &Word| match layout {
+            Layout::Document => None,
+            Layout::Blocks(b) => {
+                b.iter().position(|r| r.contains(&(w.line - 1)))
+            }
+        };
+        // The text on each side of a span left out, or of a comment's
+        // end, is checked on its own, never as one run with the other
+        // side.
         let mut out = Vec::new();
-        let mut chunk = Vec::new();
+        let mut chunk: Vec<Word> = Vec::new();
         for w in words(&stripped) {
+            if chunk.last().is_some_and(|l| block(l) != block(&w)) {
+                self.hits_in(&chunk, &quotes, &mut out);
+                chunk.clear();
+            }
             if left_out.iter().any(|r| r.contains(&w.at)) {
                 if !chunk.is_empty() {
                     self.hits_in(&chunk, &quotes, &mut out);
@@ -724,5 +770,40 @@ mod tests {
         let mut g = Guard::default();
         g.add("src", "4.3.2.2.5.4 ByteOrder Attribute The byte order");
         assert!(g.hits("see 4.3.2.2.5.4 ByteOrder attribute").is_empty());
+    }
+
+    /// A run never crosses from one comment block to the next, even
+    /// where the code between them has no words.
+    #[test]
+    fn runs_end_at_a_comment() {
+        let mut g = Guard::default();
+        g.add("src", "one two three four five six seven eight nine");
+        let text = "one two three four\n\nfive six seven eight\n";
+        let one: Vec<Range<usize>> = std::iter::once(0..3).collect();
+        assert_eq!(g.hits_laid_out(text, Layout::Blocks(&one)).len(), 1);
+        assert!(
+            g.hits_laid_out(text, Layout::Blocks(&[0..1, 2..3]))
+                .is_empty()
+        );
+    }
+
+    /// The standards bodies' names are facts: a run through one is no
+    /// copy, but the same words around another phrase are.
+    #[test]
+    fn standards_bodies_are_names() {
+        let mut g = Guard::default();
+        g.add(
+            "src",
+            "by the Consultative Committee for Space Data Systems (CCSDS) \
+             in its books",
+        );
+        assert!(
+            g.hits(
+                "the consultative committee for\nspace data systems (CCSDS)"
+            )
+            .is_empty()
+        );
+        g.add("src2", "a b c d e f g h");
+        assert_eq!(g.hits("a b c d e f g h").len(), 1);
     }
 }

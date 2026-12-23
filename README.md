@@ -721,6 +721,18 @@ text about XTCE uses. A list of the alarm levels, `normal`, `watch`,
 "and" in it, the run is no longer all names, and is reported where it
 is eight words or more.
 
+The names of the standards bodies the sources come from are facts too:
+CCSDS, the Consultative Committee for Space Data Systems; OMG, the
+Object Management Group; and W3C, the World Wide Web Consortium, each
+in full or by its initials, case ignored. Their words are left out of
+the comparison as a fair quotation's are (below), so "the Consultative
+Committee for Space Data Systems (CCSDS)" passes. The list, the crate's
+`STANDARDS_BODIES`, holds names only, never passages.
+
+A run never crosses from one comment to the next: in code, the end of a
+comment block (a run of comment lines) ends a run, so comments
+separated by code are each checked alone.
+
 XML markup and addresses are taken out of the sources and of the text
 checked alike, since they are names and syntax that every text about
 XTCE shares: a tag, XML comment or declaration (`<` and a letter, `/`,
