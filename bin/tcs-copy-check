@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs tcs-copy-check, the copy check of the TCS projects, from this
+# checkout, building it first where it is out of date: it is never
+# installed. The PDFs' texts are cached in copy-check/cache, which git
+# ignores.
+#
+#   tcs-copy-check --references DIR (--tracked | --staged | PATH...)
+#
+# See "The copy check" in README.md, and tcs-copy-check --help.
+set -eu
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+exec cargo run --quiet --release \
+	--manifest-path "$here/copy-check/Cargo.toml" -- \
+	--cache "$here/copy-check/cache" "$@"

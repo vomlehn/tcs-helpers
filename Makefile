@@ -6,9 +6,13 @@
 #                    index.html up to date in each commit
 #   make check       shellcheck every script, compile
 #                    third-party-notices.py, test
-#                    install-packages.sh's choice of installer, and
+#                    install-packages.sh's choice of installer,
 #                    self-test operational-names, release-set and
-#                    rust-current
+#                    rust-current, and build, lint and test
+#                    tcs-copy-check
+#   make copy-check  report passages that share eight or more words in a
+#                    row with a third-party source (README.md, "The
+#                    copy check"); make check runs it too
 #   make uninstall   remove what make install put in ~/bin and ~/lib in
 #                    version 0.1.0, which installed it
 #
@@ -45,9 +49,20 @@ index.html: README.md pages/pandoc-head.html
 hooks:
 	git config core.hooksPath githooks
 
+# The tcs-xtce checkout whose references directory holds the sources the
+# copy check reads, and how copy-check chooses its files: --tracked for
+# every file git tracks; the pre-commit hook gives --staged.
+TCS_XTCE   ?= ../tcs-xtce
+COPY_CHECK ?= --tracked
+
+.PHONY: copy-check
+copy-check:
+	bin/tcs-copy-check --references "$(TCS_XTCE)/references" $(COPY_CHECK)
+
 .PHONY: check
-check:
-	shellcheck bin/tcs-helpers bin/html-pages githooks/pre-commit \
+check: copy-check
+	shellcheck bin/tcs-helpers bin/html-pages bin/tcs-copy-check \
+		githooks/pre-commit \
 		packaging/lint-packages.sh \
 		packaging/debian-files.sh packaging/build-deb.sh \
 		packaging/install-packages.sh packaging/glibc-check.sh \
@@ -78,6 +93,9 @@ check:
 	tests/install-tools-usage.sh
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
+	cd copy-check && cargo fmt --check
+	cd copy-check && cargo clippy --all-targets -- -D warnings
+	cd copy-check && cargo test
 	python3 -I bin/release-set --self-test
 	@echo "release-set reads every version requirement it is tested with rightly"
 	python3 -I bin/rust-current --self-test

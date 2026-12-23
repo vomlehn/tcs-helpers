@@ -283,6 +283,8 @@ id="toc-naming-and-tagging-the-set">Naming and tagging the set</a></li>
 <li><a href="#moving-the-set" id="toc-moving-the-set">Moving the
 set</a></li>
 </ul></li>
+<li><a href="#the-copy-check" id="toc-the-copy-check">The copy
+check</a></li>
 <li><a href="#kernel-dummy-devices" id="toc-kernel-dummy-devices">Kernel
 dummy devices</a></li>
 <li><a href="#troubleshooting"
@@ -347,6 +349,12 @@ project</td>
 <td><code>bin/release-set</code></td>
 <td>Holds a project to the versions of the release set</td>
 <td><a href="#the-release-set">The release set</a></td>
+</tr>
+<tr>
+<td><code>bin/tcs-copy-check</code>, <code>copy-check/</code></td>
+<td>Finds passages that share eight or more words in a row with a
+third-party source</td>
+<td><a href="#the-copy-check">The copy check</a></td>
 </tr>
 <tr>
 <td><code>bin/mk-kernel-dummies</code>,
@@ -1170,6 +1178,101 @@ run <code>make whole-set</code> in each against the others’ checkouts;
 then run the full test pass on the set, and publish it. The pre-commit
 hook runs <code>make release-set</code> when a commit changes a Cargo
 manifest or lock file or a <code>pyproject.toml</code>.</p>
+<h1 id="the-copy-check">The copy check</h1>
+<p>The TCS projects say things in their own words, never in a
+third-party source’s, nor in a close derivation of a source’s words:
+that is the user’s copyright rule. <code>bin/tcs-copy-check</code> holds
+a project’s files to it. It reports each passage that shares eight or
+more words in a row with one of these sources, all in tcs-xtce’s
+<code>references</code> directory, which its Makefile fetches
+(<code>make -C references editor ccsds</code>):</p>
+<table>
+<caption>The sources the copy check reads</caption>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>xtce-1.1.xsd</code>, <code>xtce-1.2.xsd</code>,
+<code>xtce-1.3.xsd</code></td>
+<td>The XTCE schemas; their annotations are the source</td>
+</tr>
+<tr>
+<td><code>XTCE-1.1.pdf</code>, <code>XTCE-1.2.pdf</code>,
+<code>XTCE-1.3.pdf</code></td>
+<td>The XTCE specifications</td>
+</tr>
+<tr>
+<td><code>CCSDS-133x0b2e2.pdf</code></td>
+<td>CCSDS 133.0-B-2, the Space Packet Protocol</td>
+</tr>
+<tr>
+<td><code>CCSDS-660x0b2.pdf</code></td>
+<td>CCSDS 660.0-B-2, CCSDS’s adoption of XTCE 1.2</td>
+</tr>
+<tr>
+<td><code>CCSDS-660x1g2.pdf</code></td>
+<td>CCSDS 660.1-G-2, the XTCE Green Book</td>
+</tr>
+</tbody>
+</table>
+<p><code>SpaceSystem.xsd</code> and <code>XTCE.pdf</code> there are
+copies of the 1.3 files, and <code>xml.xsd</code> is W3C’s schema of the
+<code>xml:</code> attributes, not about XTCE; they are not read. A
+missing source stops the check with a message naming it: a check against
+fewer sources could pass a copy.</p>
+<p>Words are runs of letters and digits, lower-cased, so punctuation,
+case and line breaks don’t hide a copy. Eight words is the user’s
+choice: long enough that the common phrases any two texts on one subject
+share don’t trip it, and short enough to catch a sentence copied, or
+copied with a word or two changed.</p>
+<p>The PDFs are turned into text by <code>pdftotext</code>, from
+poppler-utils, run as a program of its own. The texts are cached in
+<code>copy-check/cache</code>, which git ignores, under names holding
+each PDF’s SHA-256, so a PDF that changes is read again.</p>
+<p><code>bin/tcs-copy-check</code> builds the program with Cargo where
+it is out of date, and runs it from this checkout. It checks one of:</p>
+<ul>
+<li><code>--tracked</code>: every regular file git tracks in the current
+directory and below;</li>
+<li><code>--staged</code>: every regular file staged for the next
+commit, as staged;</li>
+<li>the files named, and the files in the directories named, walked
+without following symbolic links.</li>
+</ul>
+<p>Wherever the files come from, the check leaves out license texts
+(<code>LICENSE</code> and <code>LICENSE-*</code>) and anything in a
+directory named <code>.git</code>, <code>target</code> (Cargo’s build
+output), <code>cfs</code> or <code>fprime</code> (vendored cFS and F´,
+which are never edited). Files that aren’t UTF-8 text, such as images,
+are not read, and their number is said. Each passage found is written as
+<code>file:line:</code>, then how many words it shares, the source and
+the words themselves; the program then says what to do: rewrite each
+passage in your own words from the facts it states, since changing a few
+words leaves it derived from the source. It exits 0 where nothing is
+found, 1 where something is, and 2 where the check couldn’t be made.</p>
+<p>A project uses it through a <code>copy-check</code> target in its
+Makefile, which the pre-commit hook runs with
+<code>COPY_CHECK=--staged</code>, and which <code>make check</code> runs
+too:</p>
+<pre class="make"><code># How copy-check chooses its files: --tracked for every file git tracks;
+# the pre-commit hook gives --staged.
+COPY_CHECK ?= --tracked
+
+.PHONY: copy-check
+copy-check:
+    &quot;$(TCS_HELPERS)/bin/tcs-copy-check&quot; \
+        --references &quot;$(TCS_XTCE)/references&quot; $(COPY_CHECK)</code></pre>
+<p>The library under it, <code>copy-check/src/lib.rs</code>, is the
+check itself, for Rust programs that run it on text of their own, as the
+conformance suite’s guard of its test purposes is to.</p>
 <h1 id="kernel-dummy-devices">Kernel dummy devices</h1>
 <p>A dummy device is one the kernel makes under a real device’s name,
 with no hardware behind it: a virtual CAN bus (<code>vcan</code>), a
@@ -1228,20 +1331,20 @@ them.</p></li>
 <li><p><strong>They are their owner’s alone.</strong> Each refuses to
 run while any file of the set can be read, written or run by anyone but
 its owner, which a checkout leaves them, and says what to run:</p>
-<div class="sourceCode" id="cb22"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb <span class="dt">\</span></span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb <span class="dt">\</span></span>
-<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>    rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule</span></code></pre></div></li>
+<div class="sourceCode" id="cb23"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb <span class="dt">\</span></span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>    mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb <span class="dt">\</span></span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a>    rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule</span></code></pre></div></li>
 <li><p><strong>They run in a virtual machine.</strong> Tests make their
 dummy devices in a throwaway virtual machine, where root is that
 machine’s own: tcspecial’s <code>make kernel-dummies-test</code> does.
 On a machine that is not a virtual machine they refuse, unless
 <code>--on-this-host</code> comes first, for an example flown on a
 desk:</p>
-<div class="sourceCode" id="cb23"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/mk-kernel-dummies <span class="at">--on-this-host</span> gpio</span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/rm-kernel-dummies <span class="at">--on-this-host</span> gpio</span></code></pre></div>
+<div class="sourceCode" id="cb24"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/mk-kernel-dummies <span class="at">--on-this-host</span> gpio</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/rm-kernel-dummies <span class="at">--on-this-host</span> gpio</span></code></pre></div>
 <p>Nothing made survives a reboot.</p></li>
 </ol>
 <h1 id="troubleshooting">Troubleshooting</h1>
@@ -1313,8 +1416,8 @@ again.</p></li>
 <h1 id="uninstalling">Uninstalling</h1>
 <p>Since nothing is installed, removing tcs-helpers is removing its
 checkout:</p>
-<div class="sourceCode" id="cb24"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
 <p>The projects then cannot build their packages until it is cloned
 again; everything else they do – building, testing, their own
 documentation – does not use it.</p>
@@ -1323,9 +1426,9 @@ documentation – does not use it.</p>
 in <code>~/bin</code> and an empty <code>~/lib/tcs-helpers</code>. On a
 machine where that was done, remove them before removing the
 checkout:</p>
-<div class="sourceCode" id="cb25"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>That removes <code>~/bin/tcs-helpers</code> and
 <code>~/lib/tcs-helpers</code>, or the same under the
 <code>PREFIX</code>, <code>BINDIR</code> and <code>DATADIR</code> that
@@ -1339,6 +1442,10 @@ been run here.</p>
 <h1 id="checking">Checking</h1>
 <p><code>make check</code> checks tcs-helpers itself. It runs:</p>
 <ul>
+<li><code>make copy-check</code>, the copy check of <a
+href="#the-copy-check">The copy check</a> over every file git tracks
+here, with the sources in <code>../tcs-xtce</code>’s references, or
+<code>TCS_XTCE</code>’s;</li>
 <li><code>bin/operational-names --self-test</code>, which holds the rule
 to names it must judge rightly;</li>
 <li><code>bin/release-set --self-test</code>, which holds its reading of
@@ -1346,6 +1453,9 @@ Cargo’s and Python’s version requirements to cases worked by hand;</li>
 <li><code>bin/rust-current --self-test</code>, which holds its reading
 of <code>rustup check</code> to what rustup writes;</li>
 <li>a compile of <code>third-party-notices.py</code>;</li>
+<li><code>cargo fmt --check</code>, <code>cargo clippy</code> with every
+warning an error, and <code>cargo test</code> in
+<code>copy-check</code>;</li>
 <li>shellcheck on every script, and on <code>links.sh.in</code> and
 <code>check.sh.in</code> with their placeholders filled in;</li>
 <li><code>tests/kernel-dummies-guard.sh</code>, which holds

@@ -20,6 +20,7 @@ What is here:
 | `bin/rust-current` | Fails where a newer stable Rust is out | [The newest stable Rust](#the-newest-stable-rust) |
 | `bin/operational-names` | Holds a project to the naming rule and its `categories.toml` | [Operational names](#operational-names) |
 | `bin/release-set` | Holds a project to the versions of the release set | [The release set](#the-release-set) |
+| `bin/tcs-copy-check`, `copy-check/` | Finds passages that share eight or more words in a row with a third-party source | [The copy check](#the-copy-check) |
 | `bin/mk-kernel-dummies`, `bin/rm-kernel-dummies` | Make and remove the kernel's dummy devices tests and examples fly tcspecial against | [Kernel dummy devices](#kernel-dummy-devices) |
 | `packaging/` | The make rules and scripts for packages and releases | [Using it from a project](#using-it-from-a-project) |
 | `githooks/pre-commit` | The hook every project's `make hooks` turns on | [HTML pages](#html-pages) |
@@ -672,6 +673,80 @@ against the others' checkouts; then run the full test pass on the set,
 and publish it. The pre-commit hook runs `make release-set` when
 a commit changes a Cargo manifest or lock file or a `pyproject.toml`.
 
+## The copy check
+
+The TCS projects say things in their own words, never in a third-party
+source's, nor in a close derivation of a source's words: that is the
+user's copyright rule. `bin/tcs-copy-check` holds a project's files to
+it. It reports each passage that shares eight or more words in a row
+with one of these sources, all in tcs-xtce's `references` directory,
+which its Makefile fetches (`make -C references editor ccsds`):
+
+| File | What it is |
+|---|---|
+| `xtce-1.1.xsd`, `xtce-1.2.xsd`, `xtce-1.3.xsd` | The XTCE schemas; their annotations are the source |
+| `XTCE-1.1.pdf`, `XTCE-1.2.pdf`, `XTCE-1.3.pdf` | The XTCE specifications |
+| `CCSDS-133x0b2e2.pdf` | CCSDS 133.0-B-2, the Space Packet Protocol |
+| `CCSDS-660x0b2.pdf` | CCSDS 660.0-B-2, CCSDS's adoption of XTCE 1.2 |
+| `CCSDS-660x1g2.pdf` | CCSDS 660.1-G-2, the XTCE Green Book |
+
+Table: The sources the copy check reads
+
+`SpaceSystem.xsd` and `XTCE.pdf` there are copies of the 1.3 files, and
+`xml.xsd` is W3C's schema of the `xml:` attributes, not about XTCE; they
+are not read. A missing source stops the check with a message naming it:
+a check against fewer sources could pass a copy.
+
+Words are runs of letters and digits, lower-cased, so punctuation, case
+and line breaks don't hide a copy. Eight words is the user's choice:
+long enough that the common phrases any two texts on one subject share
+don't trip it, and short enough to catch a sentence copied, or copied
+with a word or two changed.
+
+The PDFs are turned into text by `pdftotext`, from poppler-utils, run as
+a program of its own. The texts are cached in `copy-check/cache`, which
+git ignores, under names holding each PDF's SHA-256, so a PDF that
+changes is read again.
+
+`bin/tcs-copy-check` builds the program with Cargo where it is out of
+date, and runs it from this checkout. It checks one of:
+
+- `--tracked`: every regular file git tracks in the current directory
+  and below;
+- `--staged`: every regular file staged for the next commit, as staged;
+- the files named, and the files in the directories named, walked
+  without following symbolic links.
+
+Wherever the files come from, the check leaves out license texts
+(`LICENSE` and `LICENSE-*`) and anything in a directory named `.git`,
+`target` (Cargo's build output), `cfs` or `fprime` (vendored cFS and F´,
+which are never edited). Files that aren't UTF-8 text, such as images,
+are not read, and their number is said. Each passage found is written
+as `file:line:`, then how many words it shares, the source and the words
+themselves; the program then says what to do: rewrite each passage in
+your own words from the facts it states, since changing a few words
+leaves it derived from the source. It exits 0 where nothing is found, 1
+where something is, and 2 where the check couldn't be made.
+
+A project uses it through a `copy-check` target in its Makefile, which
+the pre-commit hook runs with `COPY_CHECK=--staged`, and which `make
+check` runs too:
+
+```make
+# How copy-check chooses its files: --tracked for every file git tracks;
+# the pre-commit hook gives --staged.
+COPY_CHECK ?= --tracked
+
+.PHONY: copy-check
+copy-check:
+	"$(TCS_HELPERS)/bin/tcs-copy-check" \
+		--references "$(TCS_XTCE)/references" $(COPY_CHECK)
+```
+
+The library under it, `copy-check/src/lib.rs`, is the check itself, for
+Rust programs that run it on text of their own, as the conformance
+suite's guard of its test purposes is to.
+
 ## Kernel dummy devices
 
 A dummy device is one the kernel makes under a real device's name, with
@@ -840,6 +915,9 @@ together once `make hooks` has been run here.
 
 `make check` checks tcs-helpers itself. It runs:
 
+- `make copy-check`, the copy check of [The copy check](#the-copy-check)
+  over every file git tracks here, with the sources in `../tcs-xtce`'s
+  references, or `TCS_XTCE`'s;
 - `bin/operational-names --self-test`, which holds the rule to names it
   must judge rightly;
 - `bin/release-set --self-test`, which holds its reading of Cargo's and
@@ -847,6 +925,8 @@ together once `make hooks` has been run here.
 - `bin/rust-current --self-test`, which holds its reading of `rustup
   check` to what rustup writes;
 - a compile of `third-party-notices.py`;
+- `cargo fmt --check`, `cargo clippy` with every warning an error, and
+  `cargo test` in `copy-check`;
 - shellcheck on every script, and on `links.sh.in` and `check.sh.in`
   with their placeholders filled in;
 - `tests/kernel-dummies-guard.sh`, which holds `kernel-dummies-guard` to
