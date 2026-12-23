@@ -766,7 +766,8 @@ where its words are in a quotation that is:
 1. in quotation marks: a straight `"` opens it and the next `"` closes
    it, or a curly `“` opens it and `”` closes it, within one paragraph;
 2. cited: its paragraph, outside its quotations, names a source (XTCE,
-   CCSDS, a CCSDS book's number such as 660.1-G-2, the Green Book,
+   CCSDS, a CCSDS book's number such as 660.1-G-2, the Green Book or its
+   title, the Element Description,
    `xml.xsd` or W3C) and a place in it (a section, as "section 3.3",
    "§3.3" or a number of three or more parts such as 3.3.1; a page, as
    "p. 3-2", "pp. 4" or "page 12"; a line, as "line 687"; a table, a

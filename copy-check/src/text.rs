@@ -33,11 +33,13 @@ static URI: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// A source's name, beside a quotation: XTCE, CCSDS or a CCSDS book's
-/// number such as 660.1-G-2, the Green Book, or W3C's xml.xsd.
+/// number such as 660.1-G-2, the Green Book or its title, the Element
+/// Description, or W3C's xml.xsd.
 static SOURCE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)\bxtce\b|\bccsds\b|\b\d{3}\.\d-[bgm]-\d\b",
-        r"|\bgreen book\b|\bxml\.xsd\b|\bw3c\b",
+        r"|\bgreen book\b|\belement description\b|\bxml\.xsd\b",
+        r"|\bw3c\b",
     ))
     .expect("SOURCE is a regex")
 });
@@ -269,6 +271,7 @@ mod tests {
             ("Section 3.3 says \"one two\"", false),
             ("XTCE 1.2, section 4:\n\n\"one two\"", false),
             ("The Green Book, §4.3: “one two”", true),
+            ("is \"one two\" (Element Description, 4.4.5.2.3.4)", true),
         ];
         for (t, cited) in cases {
             let q = quotations(&strip(t));
