@@ -708,7 +708,18 @@ Words are runs of letters and digits, lower-cased, so punctuation, case
 and line breaks don't hide a copy. Eight words is the user's choice:
 long enough that the common phrases any two texts on one subject share
 don't trip it, and short enough to catch a sentence copied, or copied
-with a word or two changed.
+with a word or two changed. A section number of three or more parts
+joined by dots, such as 4.3.2.2.5.2, is one word, in the sources and in
+the text checked alike, so that the numbers a citation gives don't make
+a run with the words around them.
+
+A run made only of names the XTCE schemas define (the `name` of each
+element, attribute, type and group, and each enumeration's `value`,
+compared word by word) is not reported: such names are facts, which any
+text about XTCE uses. A list of the alarm levels, `normal`, `watch`,
+`warning`, `distress`, `critical`, `severe`, passes; with a word such as
+"and" in it, the run is no longer all names, and is reported where it
+is eight words or more.
 
 XML markup and addresses are taken out of the sources and of the text
 checked alike, since they are names and syntax that every text about
@@ -757,7 +768,7 @@ Wherever the files come from, the check also leaves out license texts
 `target` (Cargo's build output), `cfs` or `fprime` (vendored cFS and F´,
 which are never edited).
 
-### Quotations
+### Quotations and titles
 
 A quotation that is itself the point, as a review quotes the text it
 reviews, may stay, briefly and attributed. A passage is not reported
@@ -765,21 +776,32 @@ where its words are in a quotation that is:
 
 1. in quotation marks: a straight `"` opens it and the next `"` closes
    it, or a curly `“` opens it and `”` closes it, within one paragraph;
-2. cited: its paragraph, outside its quotations, names a source (XTCE,
-   CCSDS, a CCSDS book's number such as 660.1-G-2, the Green Book or its
-   title, the Element Description,
-   `xml.xsd` or W3C) and a place in it (a section, as "section 3.3",
-   "§3.3" or a number of three or more parts such as 3.3.1; a page, as
-   "p. 3-2", "pp. 4" or "page 12"; a line, as "line 687"; a table, a
-   figure or an annex);
+   a mark in inline code, between one or two backticks (reStructuredText's
+   ``` ``literal`` ``` or Markdown's `` `code` ``), is code, not a
+   quotation mark;
+2. cited: its paragraph or its section, outside its quotations, names a
+   source (XTCE, CCSDS, a CCSDS book's number such as 660.1-G-2, the
+   Green Book, the Element Description, `xml.xsd` or W3C) and a place in
+   it (a section, as "section 3.3", "§3.3" or a number of three or more
+   parts such as 3.3.1; a page, as "p. 3-2", "pp. 4" or "page 12"; a
+   line, as "line 687"; a table, a figure or an annex);
 3. at most 40 words long, the user's choice.
 
-A paragraph is a run of lines each holding a letter or digit, so a blank
-line, or a line of code between two comments, ends one. The quotation's
-words are left out of the comparison, and the text before and after it
-is each checked alone, never as one run across it. A passage in a
-quotation that is not cited, or in a cited one over 40 words, is
-reported, and the report says which.
+A paragraph is a run of lines that aren't blank, so a blank line, or a
+line of code between two comments, ends one; in a document, a list item
+that follows an item at the same indentation starts a new one. A
+section is, in a document, the text from a heading (reStructuredText's
+underlined or overlined title, or Markdown's `#` line) to the next
+heading of the same or a higher level; in code, a comment block, a run
+of comment lines. So a list of sources under a heading such as
+"Locations", each item naming its document and page, cites every
+quotation in its items, and a comment that names its source once cites
+every quotation in it.
+
+The quotation's words are left out of the comparison, and the text
+before and after it is each checked alone, never as one run across it.
+A passage in a quotation that is not cited, or in a cited one over 40
+words, is reported, and the report says which.
 
 For example, this, from tcs-xtce's manual, passes, since its paragraph
 names a source, CCSDS 660.1-G-2, and a section in it:
@@ -788,6 +810,20 @@ names a source, CCSDS 660.1-G-2, and a section in it:
 ``bitOrder`` says "whether the Most Significant Bit (MSB) or Least
 Significant Bit (LSB) is the first bit in the stream" of each group
 (CCSDS 660.1-G-2, 4.3.2.2.5.2).
+```
+
+A title passes too, whatever its length and without a place cited,
+where it is marked as one: in quotation marks, or in italics
+(reStructuredText's `*...*`, Markdown's `*...*` or `_..._`). A span
+marked so is a title where every word of four or more letters in it
+starts with a capital letter or a digit, or is a name the XTCE schemas
+define, and no sentence ends in it. A title is left out of the
+comparison as a quotation is. This passes, where the same words
+unmarked are a run of eight words in the Space Packet Protocol's own
+text:
+
+```rst
+CCSDS 133.0-B-2, *Space Packet Protocol*
 ```
 
 There is no other way to let a passage through: no list of passages or

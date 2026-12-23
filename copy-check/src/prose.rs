@@ -9,6 +9,7 @@
 //! prose. [`kind`] says which kind a file is, and [`extract`] keeps its
 //! prose, putting spaces in place of everything else, line breaks kept.
 
+use std::ops::Range;
 use std::path::Path;
 
 /// A kind of file the check reads, by how its prose is found.
@@ -131,12 +132,27 @@ pub fn kind(path: &Path, text: &str) -> Option<Kind> {
     }
 }
 
+/// A file's prose, as [`extract`] finds it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Prose {
+    /// The prose, with spaces in place of everything else and every line
+    /// break kept, so that line numbers are the original's.
+    pub text: String,
+    /// The comment blocks of code, as ranges of lines counted from 0,
+    /// each a section for citing a quotation in it; empty for a
+    /// document, whose sections are its headings'.
+    pub blocks: Vec<Range<usize>>,
+}
+
 /// A text being read, and which of its characters are prose.
 struct Scan {
     /// The text's characters.
     c: Vec<char>,
     /// For each character, whether it is prose.
     prose: Vec<bool>,
+    /// For each character, whether it ends a comment's opening marker,
+    /// so that a comment line with no words still counts as one.
+    marks: Vec<bool>,
 }
 
 impl Scan {
@@ -152,7 +168,8 @@ impl Scan {
     fn new(text: &str) -> Scan {
         let c: Vec<char> = text.chars().collect();
         let prose = vec![false; c.len()];
-        Scan { c, prose }
+        let marks = prose.clone();
+        Scan { c, prose, marks }
     }
 
     /// Tells whether the text at a place starts with a string.
@@ -181,6 +198,9 @@ impl Scan {
     ///
     /// Where the line ends: its line break, or the text's end.
     fn line_comment(&mut self, mut i: usize) -> usize {
+        if i > 0 {
+            self.marks[i - 1] = true;
+        }
         while i < self.c.len() && self.c[i] != '\n' {
             self.prose[i] = true;
             i += 1;
@@ -233,6 +253,9 @@ impl Scan {
     ///
     /// Just past the closing `*/`, or the text's end.
     fn block_comment(&mut self, mut i: usize, nested: bool) -> usize {
+        if i > 0 {
+            self.marks[i - 1] = true;
+        }
         let mut depth = 1;
         while i < self.c.len() {
             if nested && self.at(i, "/*") {
@@ -252,17 +275,45 @@ impl Scan {
         i
     }
 
-    /// Gives the prose, everything else made a space, line breaks kept.
+    /// Gives the prose, everything else made a space, line breaks kept,
+    /// and the comment blocks: runs of lines each holding a comment.
     ///
     /// # Returns
     ///
-    /// The prose.
-    fn result(&self) -> String {
-        self.c
+    /// The prose and its blocks.
+    fn result(&self) -> Prose {
+        let text: String = self
+            .c
             .iter()
             .zip(&self.prose)
             .map(|(&c, &p)| if p || c == '\n' { c } else { ' ' })
-            .collect()
+            .collect();
+        let mut blocks = Vec::new();
+        let mut open: Option<usize> = None;
+        let mut line = 0;
+        let mut commented = false;
+        for k in 0..=self.c.len() {
+            let end = k == self.c.len() || self.c[k] == '\n';
+            if k < self.c.len() {
+                commented |= self.prose[k] || self.marks[k];
+            }
+            if end {
+                match (commented, open) {
+                    (true, None) => open = Some(line),
+                    (false, Some(a)) => {
+                        blocks.push(a..line);
+                        open = None;
+                    }
+                    _ => {}
+                }
+                line += 1;
+                commented = false;
+            }
+        }
+        if let Some(a) = open {
+            blocks.push(a..line);
+        }
+        Prose { text, blocks }
     }
 
     /// Tells whether the character before a place could end a word of
@@ -680,11 +731,13 @@ fn yaml(s: &mut Scan) {
 ///
 /// # Returns
 ///
-/// The prose, with spaces in place of everything else and every line
-/// break kept, so that line numbers are the original's.
-pub fn extract(kind: Kind, text: &str) -> String {
+/// The prose and, for code, its comment blocks.
+pub fn extract(kind: Kind, text: &str) -> Prose {
     if kind == Kind::Prose {
-        return text.to_string();
+        return Prose {
+            text: text.to_string(),
+            blocks: Vec::new(),
+        };
     }
     let mut s = Scan::new(text);
     match kind {
@@ -716,7 +769,7 @@ mod tests {
     ///
     /// The prose's words, joined by single spaces.
     fn prose(kind: Kind, text: &str) -> String {
-        let p = extract(kind, text);
+        let p = extract(kind, text).text;
         assert_eq!(p.lines().count(), text.lines().count(), "{text}");
         p.split_whitespace().collect::<Vec<_>>().join(" ")
     }
@@ -823,5 +876,13 @@ mod tests {
     #[test]
     fn documents_are_all_prose() {
         assert_eq!(prose(Kind::Prose, "a \"b\" // c"), "a \"b\" // c");
+    }
+
+    /// A run of comment lines is one block, a blank comment line
+    /// included; code between comments ends one.
+    #[test]
+    fn finds_comment_blocks() {
+        let t = "// a\n//\n// b\nlet x = 1;\n/* c\n\n d */\nfn f() {}";
+        assert_eq!(extract(Kind::Rust, t).blocks, vec![0..3, 4..7]);
     }
 }

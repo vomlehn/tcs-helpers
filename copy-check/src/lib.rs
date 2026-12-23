@@ -11,8 +11,9 @@
 //! The types here hold only owned data, and are `Send` and `Sync`: a
 //! [`Guard`] once loaded may be shared by threads that check files.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::ops::Range;
 
 use roxmltree::{Document, ParsingOptions};
 
@@ -22,7 +23,10 @@ pub mod prose;
 pub mod references;
 pub mod text;
 
-use text::{QUOTATION_WORDS, Quotation, Word, quotations, strip, words};
+use text::{
+    QUOTATION_WORDS, Quotation, Word, heading_sections, italics, quotations,
+    strip, words,
+};
 
 /// The fewest words in a row shared with a source that the check
 /// reports.
@@ -156,6 +160,24 @@ pub struct Guard {
     runs: HashMap<String, usize>,
     /// The sources' names, in the order they were added.
     sources: Vec<String>,
+    /// The words of the names an XTCE schema defines: its elements',
+    /// attributes', types' and groups' names and its enumeration values,
+    /// lower-cased. A run made only of them states facts of the schema,
+    /// not its prose (the user's decision of 2026-12-22).
+    names: HashSet<String>,
+}
+
+/// How a text checked is laid out, for finding the section a quotation
+/// is in.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub enum Layout<'a> {
+    /// A document: its sections are found by its headings
+    /// ([`text::heading_sections`]).
+    Document,
+    /// Comments taken out of code: each comment block, a range of lines
+    /// counted from 0, is a section.
+    Blocks(&'a [Range<usize>]),
 }
 
 /// Joins a window of words by single spaces.
@@ -237,6 +259,70 @@ impl Guard {
         Ok(())
     }
 
+    /// Adds the names an XTCE schema defines: the `name` of each element,
+    /// attribute, type and group it declares, and the `value` of each
+    /// enumeration. A run made only of their words is not reported.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - the schema's name, for messages.
+    /// * `text` - the schema's text.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Schema`], naming `name`, where the text isn't XML.
+    pub fn add_names(&mut self, name: &str, text: &str) -> Result<(), Error> {
+        let doc = Document::parse(text).map_err(|e| Error::Schema {
+            path: name.to_string(),
+            message: e.to_string(),
+        })?;
+        for n in doc.descendants().filter(|n| n.is_element()) {
+            let attr = match n.tag_name().name() {
+                "attribute" | "attributeGroup" | "complexType" | "element"
+                | "group" | "simpleType" => "name",
+                "enumeration" => "value",
+                _ => continue,
+            };
+            if let Some(v) = n.attribute(attr) {
+                self.names.extend(words(v).into_iter().map(|w| w.word));
+            }
+        }
+        Ok(())
+    }
+
+    /// Tells whether a marked span of a text is a title: every word of
+    /// four or more letters in it starts with a capital or a digit, or is
+    /// a name an XTCE schema defines, and no sentence ends in it (no `.`,
+    /// `!` or `?` before white space or its end). A title, so marked,
+    /// passes at any length (the user's decision of 2026-12-22).
+    ///
+    /// # Arguments
+    ///
+    /// * `span` - the span's text, without its marks.
+    ///
+    /// # Returns
+    ///
+    /// `true` where it is a title.
+    fn title(&self, span: &str) -> bool {
+        let tokens: Vec<&str> = span
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|t| !t.is_empty())
+            .collect();
+        let sentence_end = span.char_indices().any(|(i, c)| {
+            matches!(c, '.' | '!' | '?')
+                && span[i + 1..].chars().next().is_none_or(char::is_whitespace)
+        });
+        !tokens.is_empty()
+            && !sentence_end
+            && tokens.iter().all(|t| {
+                t.chars().count() < 4
+                    || t.chars()
+                        .next()
+                        .is_some_and(|c| c.is_uppercase() || c.is_numeric())
+                    || self.names.contains(&t.to_lowercase())
+            })
+    }
+
     /// Tells whether the guard holds no run at all: no source was added,
     /// or none held [`RUN`] words.
     ///
@@ -265,9 +351,12 @@ impl Guard {
     /// ([`text::strip`]). Overlapping and adjoining shared runs make one
     /// passage, the longest run they make together. The words of a
     /// cited quotation of at most [`text::QUOTATION_WORDS`] words, a fair
-    /// one ([`text::quotations`]), are not compared, and no run is made
-    /// across one: the text before it and the text after it are each
-    /// checked alone.
+    /// one ([`text::quotations`]), and of a title marked by quotation
+    /// marks or italics, are not compared, and no run is made across one:
+    /// the text before it and the text after it are each checked alone.
+    /// A run made only of the XTCE schemas' names ([`Guard::add_names`])
+    /// is not reported. The text is taken for a document, whose sections
+    /// are found by its headings.
     ///
     /// # Arguments
     ///
@@ -277,23 +366,50 @@ impl Guard {
     ///
     /// The passages, in the order they are in the text.
     pub fn hits(&self, text: &str) -> Vec<Hit> {
+        self.hits_laid_out(text, Layout::Document)
+    }
+
+    /// Finds every passage of a text that shares [`RUN`] or more words in
+    /// a row with a source, as [`Guard::hits`] does, the text being laid
+    /// out as given.
+    ///
+    /// # Arguments
+    ///
+    /// * `text`   - the text.
+    /// * `layout` - how it is laid out, for finding a quotation's section.
+    ///
+    /// # Returns
+    ///
+    /// The passages, in the order they are in the text.
+    pub fn hits_laid_out(&self, text: &str, layout: Layout<'_>) -> Vec<Hit> {
         let stripped = strip(text);
-        let quotes = quotations(&stripped);
-        let fair = |at: usize| {
-            quotes.iter().any(|q| {
-                q.cited
-                    && q.words <= QUOTATION_WORDS
-                    && q.start <= at
-                    && at < q.end
-            })
+        let sections = match layout {
+            Layout::Document => heading_sections(&stripped),
+            Layout::Blocks(b) => b.to_vec(),
         };
-        // A fair quotation's words are the source's, attributed: they are
-        // left out, and the text on each side of one is checked on its
-        // own, never as one run with the other side.
+        let lists = matches!(layout, Layout::Document);
+        let quotes = quotations(&stripped, &sections, lists);
+        // The spans whose words are left out: fair quotations, and
+        // titles marked by quotation marks or italics.
+        let mut left_out: Vec<Range<usize>> = quotes
+            .iter()
+            .filter(|q| {
+                (q.cited && q.words <= QUOTATION_WORDS)
+                    || self.title(&stripped[q.start..q.end])
+            })
+            .map(|q| q.start..q.end)
+            .collect();
+        left_out.extend(
+            italics(&stripped)
+                .into_iter()
+                .filter(|r| self.title(&stripped[r.clone()])),
+        );
+        // The text on each side of a span left out is checked on its own,
+        // never as one run with the other side.
         let mut out = Vec::new();
         let mut chunk = Vec::new();
         for w in words(&stripped) {
-            if fair(w.at) {
+            if left_out.iter().any(|r| r.contains(&w.at)) {
                 if !chunk.is_empty() {
                     self.hits_in(&chunk, &quotes, &mut out);
                     chunk.clear();
@@ -328,6 +444,11 @@ impl Guard {
                 && self.runs.contains_key(&join(&w[end + 1 - RUN..=end]))
             {
                 end += 1;
+            }
+            // A run made only of the schemas' names states facts.
+            if w[i..end].iter().all(|x| self.names.contains(&x.word)) {
+                i = end;
+                continue;
             }
             let (first, last) = (w[i].at, w[end - 1].at);
             let quoted = match quotes
@@ -538,5 +659,70 @@ mod tests {
         let h = g.hits(&format!("{cite} \"a b\" c d e f g h i j"));
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].run, "c d e f g h i j");
+    }
+
+    /// The schema used by the tests below: an element, an attribute and
+    /// two enumeration values.
+    const NAMES: &str = r#"<schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <element name="ByteOrder"/><attribute name="sizeInBits"/>
+        <simpleType name="LevelType"><restriction base="string">
+        <enumeration value="normal"/><enumeration value="watch"/>
+        <enumeration value="warning"/><enumeration value="distress"/>
+        <enumeration value="critical"/><enumeration value="severe"/>
+        </restriction></simpleType></schema>"#;
+
+    /// A run made only of the schemas' names, such as a list of
+    /// enumeration values, is a fact and not reported; one word of prose
+    /// in it makes it a copy again.
+    #[test]
+    fn runs_of_schema_names_pass() {
+        let mut g = Guard::default();
+        g.add_names("n.xsd", NAMES).unwrap();
+        g.add(
+            "src",
+            "normal watch warning distress critical severe levelType \
+             sizeInBits and so on",
+        );
+        assert!(
+            g.hits(
+                "normal, watch, warning, distress, critical, severe, \
+                    LevelType, sizeInBits"
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            g.hits(
+                "watch warning distress critical severe levelType \
+                    sizeInBits and"
+            )
+            .len(),
+            1
+        );
+    }
+
+    /// A title marked by italics or quotation marks passes at any length
+    /// and with no place cited; a lower-case passage so marked, or one
+    /// holding a sentence's end, is no title.
+    #[test]
+    fn marked_titles_pass() {
+        let title = "XML Telemetric and Command Exchange Element Description \
+                     Informational Report Green Book Issue";
+        let mut g = Guard::default();
+        g.add("src", title);
+        g.add("src2", "one two three four five six seven eight. nine");
+        assert!(g.hits(&format!("OMG, *{title}*, 2018")).is_empty());
+        assert!(g.hits(&format!("OMG, \"{title}\", 2018")).is_empty());
+        assert_eq!(g.hits(title).len(), 1);
+        let lower = "*one two three four five six seven eight. nine*";
+        assert_eq!(g.hits(lower).len(), 1);
+    }
+
+    /// A dotted section number is one word, so a citation of a section
+    /// and its title is too short to be a run.
+    #[test]
+    fn section_numbers_are_one_word() {
+        let mut g = Guard::default();
+        g.add("src", "4.3.2.2.5.4 ByteOrder Attribute The byte order");
+        assert!(g.hits("see 4.3.2.2.5.4 ByteOrder attribute").is_empty());
     }
 }

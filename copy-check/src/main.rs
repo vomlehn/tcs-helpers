@@ -10,7 +10,9 @@ use std::process::ExitCode;
 use clap::{ArgGroup, Parser};
 
 use tcs_copy_check::text::QUOTATION_WORDS;
-use tcs_copy_check::{Error, Hit, Quoted, RUN, files, prose, references};
+use tcs_copy_check::{
+    Error, Hit, Layout, Quoted, RUN, files, prose, references,
+};
 
 /// The most words of a shared run a report shows; the rest are counted.
 const SHOWN: usize = 24;
@@ -138,7 +140,13 @@ fn run(args: &Args) -> Result<usize, Error> {
             *not_read.entry(ext).or_default() += 1;
             continue;
         };
-        for h in guard.hits(&prose::extract(kind, &text)) {
+        let p_text = prose::extract(kind, &text);
+        let layout = if kind == prose::Kind::Prose {
+            Layout::Document
+        } else {
+            Layout::Blocks(&p_text.blocks)
+        };
+        for h in guard.hits_laid_out(&p_text.text, layout) {
             report(p, &h);
             found += 1;
         }

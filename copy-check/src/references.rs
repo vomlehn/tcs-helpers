@@ -110,7 +110,12 @@ pub fn load(dir: &Path, cache: &Path) -> Result<Guard, Error> {
             path: p.display().to_string(),
             message: e.to_string(),
         })?;
-        g.add_schema(&format!("{} ({})", s.title, s.file), &t)?;
+        let name = format!("{} ({})", s.title, s.file);
+        g.add_schema(&name, &t)?;
+        // W3C's schema defines no XTCE names.
+        if s.file != "xml.xsd" {
+            g.add_names(&name, &t)?;
+        }
     }
     for s in PDFS {
         let t = pdf::text(&dir.join(s.file), cache)?;
