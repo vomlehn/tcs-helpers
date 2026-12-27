@@ -20,7 +20,9 @@ needs, which `tcs-helpers --require` checks.
   that finds a failing branch by bisection. Its queue and work
   directories default to `$HOME/working/cts-queue` and `$HOME/working`,
   and a train reads the GitHub owner from the checkout's `origin`. See
-  "The merge queue" in README.md.
+  "The merge queue" in README.md. It follows a symbolic link to itself,
+  such as the queue directory's `cts-queue.sh`, to find its helpers, and
+  refuses to start, naming the helper, when one isn't beside it.
 
 ### Changed
 
