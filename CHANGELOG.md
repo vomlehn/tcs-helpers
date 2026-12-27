@@ -22,7 +22,9 @@ needs, which `tcs-helpers --require` checks.
   and a train reads the GitHub owner from the checkout's `origin`. See
   "The merge queue" in README.md. It follows a symbolic link to itself,
   such as the queue directory's `cts-queue.sh`, to find its helpers, and
-  refuses to start, naming the helper, when one isn't beside it.
+  refuses to start, naming the helper, when one isn't beside it. Run
+  without a SLOT or without any ITEM, it says which is missing, prints
+  its usage and exits with status 2.
 
 ### Changed
 

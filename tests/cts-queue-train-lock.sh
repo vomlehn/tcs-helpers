@@ -37,11 +37,13 @@ fail() {
 	failures=$((failures + 1))
 }
 
-# run_queue: run a batch run with no items and --no-wait, printing its
-# exit status; the results file shows what it reported.
+# run_queue: run a batch run with --no-wait, printing its exit status;
+# the results file shows what it reported. Its one item has no worktree
+# (cts-queue refuses a run with no items), and the checkout has no
+# GitHub origin, so a run that takes the lock reports that and ends.
 run_queue() {
 	local rc=0
-	"$queue" --batch --no-wait slott > /dev/null 2>&1 || rc=$?
+	"$queue" --batch --no-wait slott -:nothing > /dev/null 2>&1 || rc=$?
 	echo "$rc"
 }
 

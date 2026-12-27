@@ -73,6 +73,13 @@ if [ -z "${RUSTC_WRAPPER:-}" ] && [ -x "$HOME/.cargo/bin/sccache" ]; then
 	export RUSTC_WRAPPER="$HOME/.cargo/bin/sccache"
 	export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-30G}"
 fi
+# usage: print the Usage lines of the comment at the top of this script,
+# from "# Usage:" to the first bare "#", without their leading "# ".
+usage() {
+	sed -n '/^# Usage:/,/^#$/{/^#$/d;s/^# \{0,1\}//;p;}' \
+		"$(readlink -f "$0")"
+}
+
 Q=${CTS_QUEUE_DIR:-$HOME/working/cts-queue}
 W=${CTS_WORK_DIR:-$HOME/working}
 mode="single"
@@ -86,6 +93,17 @@ case "${1:-}" in
 	fi
 	;;
 esac
+if [ $# -lt 2 ]; then
+	if [ $# -eq 0 ]; then
+		echo "cts-queue: no SLOT or ITEM was given; give a slot," \
+			"such as slot1, then one or more items" >&2
+	else
+		echo "cts-queue: SLOT $1 was given but no ITEM; give one or" \
+			"more items after the slot" >&2
+	fi
+	usage >&2
+	exit 2
+fi
 slot=$1; shift
 mkdir -p "$Q/logs" "$Q/slots"
 unset CARGO_TARGET_DIR
