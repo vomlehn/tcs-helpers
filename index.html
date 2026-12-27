@@ -1507,16 +1507,17 @@ after <code>tcs-xtce-</code>: <code>assign-element</code> is
 class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/cts-queue</span> [--no-merge <span class="kw">|</span> <span class="ex">--batch</span> <span class="pp">[--</span><span class="ss">no</span><span class="pp">-</span><span class="ss">wait</span><span class="pp">]</span>] SLOT ITEM...</span></code></pre></div>
 <p>With no option, it takes the items one at a time. For each, it
 refuses a worktree with uncommitted changes, or on a branch other than
-its pull request’s; merges <code>origin/main</code> into it, rebuilding
-the generated HTML pages where only they conflict and stopping on any
-other conflict; runs a few quick checks (line width, documentation
-headers, cross-references) and, if they pass, the full check, about 40
-minutes; pushes the branch; opens its pull request if it has none; and
-merges it, if <code>main</code> has not moved since the check began. A
-merged item’s worktree, build output and branch are removed, but a
-worktree holding untracked files is kept. An item that fails is
-reported, and the queue goes on to the next. <code>--no-merge</code>
-does everything but the merge.</p>
+its pull request’s; merges <code>origin/main</code> into it, keeping the
+branch’s side of any generated page that conflicts and stopping on any
+other conflict, then builds the pages again in a commit of their own
+(see “Generated pages” below); runs a few quick checks (line width,
+documentation headers, cross-references) and, if they pass, the full
+check, about 40 minutes; pushes the branch; opens its pull request if it
+has none; and merges it, if <code>main</code> has not moved since the
+check began. A merged item’s worktree, build output and branch are
+removed, but a worktree holding untracked files is kept. An item that
+fails is reported, and the queue goes on to the next.
+<code>--no-merge</code> does everything but the merge.</p>
 <p><code>--batch</code> runs the items as a merge train, the way bors
 and GitLab’s merge trains do: it merges every item into one integration
 branch made from <code>origin/main</code>, in the worktree
@@ -1533,7 +1534,26 @@ quick check the log shows failing. Where nothing points to an item, the
 items are split in half and each half is run as a train of its own, and
 so on, so that the failing branch is found by bisection and the rest
 merge. An item that conflicts with the others is left out of the train
-and reported.</p>
+and reported. After the last merge, the pages are built again once, in a
+commit of their own, before the check.</p>
+<p>Generated pages are the files a project’s <code>.gitattributes</code>
+marks with the attribute <code>linguist-generated</code>, which GitHub’s
+Linguist library defines for generated files and GitHub uses to collapse
+their diffs in a pull request (<a
+href="https://github.com/github-linguist/linguist/blob/main/docs/overrides.md">Linguist’s
+overrides</a>). Two branches that each change a page’s source both
+change the page, and their merge conflicts in it with nothing a person
+needs to decide: the page is made again from the merged source. So a
+merge whose conflicts are all in generated pages keeps the branch’s side
+of each, and once the merges are done, every generated page git tracks
+is removed and built again with <code>make html</code>, and those that
+changed are committed together, “Rebuild the generated HTML pages after
+merging”. This also brings up to date a page that merged without a
+conflict but from two sources. A conflict in any other file, an
+<code>.html</code> file written by hand included, stops the merge for a
+person, as do a page build that fails, a page <code>make html</code>
+does not build, and a build that changes a tracked file that isn’t a
+generated page.</p>
 <p>A slot, <code>SLOT</code>, is the name of a lock file under the queue
 directory’s <code>slots/</code>, such as <code>slot1</code>: one full
 check runs in each slot at a time, and a run waits in
@@ -1595,8 +1615,8 @@ this checkout, and nothing in it is committed.</p>
 <p>Each check builds from a clean <code>target/</code>, through
 <code>sccache</code> where <code>~/.cargo/bin/sccache</code> is
 installed, so that what an earlier check compiled is not compiled again.
-Two helpers, found beside <code>bin/cts-queue</code>, do one thing each
-for it:</p>
+Three helpers, found beside <code>bin/cts-queue</code>, do one thing
+each for it:</p>
 <table>
 <caption>The helpers of cts-queue</caption>
 <colgroup>
@@ -1621,6 +1641,13 @@ slot keeps only one build on disk</td>
 <td>Copies the fetched files in tcs-xtce’s <code>references</code>
 (schemas and specifications, which git does not track) into a train’s
 worktree, leaving the files git tracks there as they are</td>
+</tr>
+<tr>
+<td><code>bin/cts-queue-merge merge LOG REF [MESSAGE]</code>,
+<code>bin/cts-queue-merge pages LOG</code></td>
+<td>Merges a branch, leaving conflicts in generated pages to be built
+again, and builds the pages again in a commit of their own: see
+“Generated pages” above</td>
 </tr>
 </tbody>
 </table>
@@ -1835,9 +1862,15 @@ another through <code>slots/train.lock</code>, and that
 GitHub owner from <code>origin</code> and is refused where
 <code>origin</code> is not on GitHub;
 <code>tests/cts-queue-clean-build-output.sh</code>, that build
-directories and the links to them are removed and sources kept; and
+directories and the links to them are removed and sources kept;
 <code>tests/cts-queue-copy-references.sh</code>, that fetched reference
-files are copied and tracked ones left alone;</li>
+files are copied and tracked ones left alone; and
+<code>tests/cts-queue-page-conflicts.sh</code>, that
+<code>cts-queue-merge</code> resolves a merge whose conflicts are only
+in generated pages and builds the pages again from the merged source in
+a commit of their own, and stops on a conflict in any other file, on a
+page build that fails or leaves out a page, and on a build that changes
+another tracked file;</li>
 <li><code>packaging/test-check.sh</code>, which makes installation
 checks with <code>make-check.sh</code> and runs them on stand-in
 programs that pass, fail and hang, holding their output and exit status

@@ -37,16 +37,18 @@
 # The tests in tcs-helpers' tests/ set both, to run the script away from
 # the real queue.
 #
-# The helpers cts-queue-clean-build-output and cts-queue-copy-references
-# are found beside this script.
+# The helpers cts-queue-clean-build-output, cts-queue-copy-references and
+# cts-queue-merge are found beside this script.
 #
 # Without either flag, each item in turn: refuse a dirty worktree or a
-# branch other than the PR's; merge origin/main (conflicts only in
-# generated .html pages are resolved by rebuilding them, any other
-# conflict is reported); run the full check under the slot lock; push;
-# open the PR if there is none; merge it if main hasn't moved; then
-# remove the worktree, its build output and the branch. A failing item
-# is reported in results.txt with its log, and the queue goes on.
+# branch other than the PR's; merge origin/main, with cts-queue-merge
+# (conflicts only in generated pages, marked linguist-generated in
+# .gitattributes, are left to one rebuild of the pages after the merge,
+# in a commit of its own; any other conflict is reported); run the full
+# check under the slot lock; push; open the PR if there is none; merge
+# it if main hasn't moved; then remove the worktree, its build output and
+# the branch. A failing item is reported in results.txt with its log,
+# and the queue goes on.
 #
 # Only this script merges to main while it runs: a main that moves under
 # a check makes the check stale, and the item or batch is reported for
@@ -57,7 +59,8 @@ set -u
 # symbolic link (the queue directory's cts-queue.sh), so the link is
 # followed to the real file: the helpers lie beside that, not the link.
 queue_bin=$(dirname "$(readlink -f "$0")")
-for helper in cts-queue-clean-build-output cts-queue-copy-references; do
+for helper in cts-queue-clean-build-output cts-queue-copy-references \
+	cts-queue-merge; do
 	if [ ! -x "$queue_bin/$helper" ]; then
 		echo "cts-queue: the helper $helper isn't in $queue_bin," \
 			"beside this script; run cts-queue from a tcs-helpers" \
@@ -183,40 +186,11 @@ locked_check() {
 		$(declare -f full_check); full_check '$1'"
 }
 
-# merge_main LOG REF [MESSAGE]: merge REF into the current branch, with
-# MESSAGE as the merge commit's message if given. Conflicts only in
-# generated .html pages are resolved by rebuilding the pages; any other
-# conflict aborts the merge. Returns non-zero, with the conflicting files
-# in LOG, on a conflict that needs a person.
-merge_main() {
-	local log=$1 ref=$2 msg=${3:-}
-	if git merge -q --no-edit ${msg:+-m "$msg"} "$ref" >> "$log" 2>&1
-	then
-		return 0
-	fi
-	if git diff --name-only --diff-filter=U | grep -qv '\.html$'; then
-		git diff --name-only --diff-filter=U >> "$log"
-		git merge --abort
-		return 1
-	fi
-	if ! { git diff --name-only --diff-filter=U |
-		xargs git checkout --theirs -- &&
-		make -s html >> "$log" 2>&1 &&
-		git add -u && git commit -q --no-edit; }
-	then
-		git merge --abort 2>/dev/null
-		return 1
-	fi
-	# A conflict committed with its markers left in would pass the
-	# merge; refuse it if any tracked file still has one.
-	! git grep -qE '^(<<<<<<<|>>>>>>>) ' HEAD -- . ':!*.html'
-}
-
 # prepare ITEM: check an item's worktree is ready (clean, on its PR's
 # branch) and bring it up to date with origin/main. Prints the branch
 # name; returns non-zero after recording why it isn't ready.
 prepare() {
-	local item=$1 pr=${1%%:*} w=${1#*:} dir br log head
+	local item=$1 pr=${1%%:*} w=${1#*:} dir br log head before
 	dir=$W/tcs-xtce-$w
 	log=$Q/logs/$w.log
 	: > "$log"
@@ -231,9 +205,18 @@ prepare() {
 	[ -z "$(git status --porcelain --untracked-files=no)" ] || {
 		result "$item" "uncommitted changes"; return 1; }
 	git fetch -q origin
-	merge_main "$log" origin/main || {
+	before=$(git rev-parse HEAD)
+	"$queue_bin/cts-queue-merge" merge "$log" origin/main || {
 		result "$item" "MERGE CONFLICT with main (see $log)"
 		return 1; }
+	# Rebuild the pages once main is merged in, in a commit of their
+	# own; a branch that already held main is left as it is.
+	if [ "$(git rev-parse HEAD)" != "$before" ]; then
+		"$queue_bin/cts-queue-merge" pages "$log" || {
+			result "$item" "PAGES NOT REBUILT after merging" \
+				"main (see $log)"
+			return 1; }
+	fi
 	echo "$br"
 }
 
@@ -421,7 +404,8 @@ suspects() {
 
 # batch NAME ITEM...: the merge train. Prepares and publishes every item,
 # merges them all into a fresh integration worktree made from
-# origin/main, checks it once, and merges every PR if it passes; on a
+# origin/main, rebuilds the generated pages once after the last merge,
+# checks it once, and merges every PR if it passes; on a
 # failure, runs each half of the items as a batch of its own. A batch of
 # one is checked in the integration worktree like any other, so its log
 # is the batch's.
@@ -474,7 +458,7 @@ batch() {
 		return 1; }
 	local ok=() okbr=() okpr=() i
 	for i in "${!items[@]}"; do
-		if merge_main "$log" "${brs[$i]}" \
+		if "$queue_bin/cts-queue-merge" merge "$log" "${brs[$i]}" \
 			"Merge pull request #${prs[$i]} from $owner/${brs[$i]}"
 		then
 			ok+=("${items[$i]}"); okbr+=("${brs[$i]}")
@@ -484,6 +468,13 @@ batch() {
 				"CONFLICTS with others in train $name; left out"
 		fi
 	done
+	# The pages are rebuilt once, after the last merge, in a commit of
+	# their own. Where they can't be, the check goes on: its own page
+	# check then fails, and the failing item is found as any other.
+	if [ "${#ok[@]}" -gt 0 ] &&
+		! "$queue_bin/cts-queue-merge" pages "$log"; then
+		result "train $name" "pages not rebuilt (see $log)"
+	fi
 	result "train $name" "check started ($slot): ${ok[*]}"
 	if locked_check "$log"; then
 		git fetch -q origin
