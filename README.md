@@ -21,6 +21,7 @@ What is here:
 | `bin/operational-names` | Holds a project to the naming rule and its `categories.toml` | [Operational names](#operational-names) |
 | `bin/release-set` | Holds a project to the versions of the release set | [The release set](#the-release-set) |
 | `bin/tcs-copy-check`, `copy-check/` | Finds passages that share eight or more words in a row with a third-party source | [The copy check](#the-copy-check) |
+| `bin/cts-queue` | Checks, pushes and merges tcs-xtce branches, one at a time or as a merge train | [The merge queue](#the-merge-queue) |
 | `bin/mk-kernel-dummies`, `bin/rm-kernel-dummies` | Make and remove the kernel's dummy devices tests and examples fly tcspecial against | [Kernel dummy devices](#kernel-dummy-devices) |
 | `packaging/` | The make rules and scripts for packages and releases | [Using it from a project](#using-it-from-a-project) |
 | `githooks/pre-commit` | The hook every project's `make hooks` turns on | [HTML pages](#html-pages) |
@@ -879,6 +880,108 @@ Rust programs that check text of their own: the conformance suite's
 guard of its test purposes uses it through a path dependency on this
 checkout.
 
+## The merge queue
+
+`bin/cts-queue` checks, pushes and merges tcs-xtce branches with no one
+watching. It runs the full check tcs-xtce's CI runs, on this machine,
+and merges only what passed it against the newest `main`. Each branch
+is a worktree of a tcs-xtce checkout, and is named to it as an item:
+
+- `PR:WORKTREE` for a branch with an open pull request, such as
+  `312:assign-element`;
+- `-:WORKTREE` for a branch with none yet, whose pull request it opens
+  from the branch's commits.
+
+`WORKTREE` is the part of the worktree's directory name after
+`tcs-xtce-`: `assign-element` is `tcs-xtce-assign-element`.
+
+```sh
+bin/cts-queue [--no-merge | --batch [--no-wait]] SLOT ITEM...
+```
+
+With no option, it takes the items one at a time. For each, it refuses a
+worktree with uncommitted changes, or on a branch other than its pull
+request's; merges `origin/main` into it, rebuilding the generated HTML
+pages where only they conflict and stopping on any other conflict; runs
+a few quick checks (line width, documentation headers, cross-references)
+and, if they pass, the full check, about 40 minutes; pushes the branch;
+opens its pull request if it has none; and merges it, if `main` has not
+moved since the check began. A merged item's worktree, build output and
+branch are removed, but a worktree holding untracked files is kept. An
+item that fails is reported, and the queue goes on to the next.
+`--no-merge` does everything but the merge.
+
+`--batch` runs the items as a merge train, the way bors and GitLab's
+merge trains do: it merges every item into one integration branch made
+from `origin/main`, in the worktree `tcs-xtce-train`, runs one full
+check on it, and, if that passes, pushes the integration branch to
+`main` as a fast-forward. `main` then holds exactly the tree that was
+checked, and GitHub marks each item's pull request merged. One check
+serves every item, where taking them one at a time needs a check of
+each against the `main` the last merge made. If the check fails, the
+items the failures point to are checked apart from the rest, each
+alone: a branch that adds or changes a failing test, changes a file
+where a test panicked or a file the log names as failing, or fails a
+quick check the log shows failing. Where nothing points to an item, the
+items are split in half and each half is run as a train of its own, and
+so on, so that the failing branch is found by bisection and the rest
+merge. An item that conflicts with the others is left out of the train
+and reported.
+
+A slot, `SLOT`, is the name of a lock file under the queue directory's
+`slots/`, such as `slot1`: one full check runs in each slot at a time,
+and a run waits in `flock`, without polling, until its slot is free.
+Two runs in two slots check two things at once. Train runs all use the
+one integration worktree, so they also take `slots/train.lock`, and run
+one after another whatever their slots; with `--no-wait`, a train run
+that finds another under way is refused at once, with exit status 1,
+rather than waiting for it.
+
+Only `cts-queue` should merge to tcs-xtce's `main` while it runs: an
+item or train whose check began before `main` moved is not merged, but
+reported to be queued again, since its check no longer stands for what
+the merge would make.
+
+Two environment variables say where things are:
+
+| Variable | What it names | Unless set |
+|---|---|---|
+| `CTS_QUEUE_DIR` | The queue directory: `results.txt`, `logs/` and `slots/` | `$HOME/working/cts-queue` |
+| `CTS_WORK_DIR` | The directory holding the checkouts: `tcs-xtce`, its worktrees `tcs-xtce-WORKTREE` and `tcs-xtce-train`, and `tcs-helpers`, which each check uses as its `TCS_HELPERS` | `$HOME/working` |
+
+Table: Where cts-queue looks
+
+Each thing the queue does is a line, with the date and time, in
+`results.txt`, which is also written on standard error: a check begun,
+a pull request opened, an item merged, a check failed, and why. The
+output of each item's check is in `logs/WORKTREE.log`, and of each
+train's in `logs/train-NAME.log`. `NAME` is the hour and minute the
+train began, such as `1730`, and each later round adds to its train's
+name: `a` and `b` for the two halves, `r` for the items no failure
+pointed to and `s1`, `s2` and so on for each suspect, as in `1730ab`.
+The queue
+directory is the queue's own, outside this checkout, and nothing in it
+is committed.
+
+Each check builds from a clean `target/`, through `sccache` where
+`~/.cargo/bin/sccache` is installed, so that what an earlier check
+compiled is not compiled again. Two helpers, found beside
+`bin/cts-queue`, do one thing each for it:
+
+| Script | What it does |
+|---|---|
+| `bin/cts-queue-clean-build-output DIR` | Removes every `target` directory under `DIR`, and every link named `target`, after a check, so that each slot keeps only one build on disk |
+| `bin/cts-queue-copy-references SRC DEST` | Copies the fetched files in tcs-xtce's `references` (schemas and specifications, which git does not track) into a train's worktree, leaving the files git tracks there as they are |
+
+Table: The helpers of cts-queue
+
+`cts-queue` needs bash, git, `gh` signed in to GitHub, and `flock`, from
+util-linux. The tcs-xtce checkout's `origin` must be on GitHub: the
+merge commits of a train name each pull request as GitHub does, "Merge
+pull request #N from OWNER/BRANCH", with the owner read from `origin`'s
+URL, and a train whose `origin` is elsewhere is refused before any item
+is pushed.
+
 ## Kernel dummy devices
 
 A dummy device is one the kernel makes under a real device's name, with
@@ -1067,6 +1170,18 @@ together once `make hooks` has been run here.
   `systemd-detect-virt`;
 - `tests/never-packaged.sh`, which holds `never-packaged.sh` to refusing
   a .deb that holds one of those scripts, and passing one that does not;
+- the tests of [the merge queue](#the-merge-queue), each run against
+  temporary queue and work directories, so that nothing is fetched,
+  pushed or merged: `tests/cts-queue-single-lock.sh`, that a single run
+  waits for its slot before it touches its item;
+  `tests/cts-queue-train-lock.sh`, that train runs follow one another
+  through `slots/train.lock`, and that `--no-wait` refuses;
+  `tests/cts-queue-train-owner.sh`, that a train reads the GitHub owner
+  from `origin` and is refused where `origin` is not on GitHub;
+  `tests/cts-queue-clean-build-output.sh`, that build directories and
+  the links to them are removed and sources kept; and
+  `tests/cts-queue-copy-references.sh`, that fetched reference files are
+  copied and tracked ones left alone;
 - `packaging/test-check.sh`, which makes installation checks with
   `make-check.sh` and runs them on stand-in programs that pass, fail and
   hang, holding their output and exit status to what is promised;

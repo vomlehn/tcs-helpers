@@ -1,0 +1,30 @@
+#!/bin/bash
+# cts-queue-copy-references: copy the reference files a checkout has
+# fetched into another checkout, leaving the files the other checkout
+# tracks as they are. cts-queue runs it for each merge train.
+#
+# The schema and copy checks need references/'s fetched files (schemas,
+# specifications), which git doesn't track. A plain copy of the whole
+# directory also overwrote references/Makefile, which git does track, with
+# the source checkout's older version; the check then failed with tracked
+# files changed, and the copy kept a train's branch that changes the
+# Makefile from merging (2026-12-26, train 1730).
+#
+# Usage: cts-queue-copy-references SRC DEST
+#   SRC   a references directory holding fetched files
+#   DEST  the references directory of a git checkout
+set -u -e
+
+src=$1
+dest=$2
+mkdir -p "$dest"
+for f in "$src"/* "$src"/.[!.]*; do
+	[ -e "$f" ] || continue
+	name=$(basename "$f")
+	# A file the destination's checkout tracks keeps its own version.
+	if git -C "$dest" ls-files --error-unmatch -- "$name" \
+		> /dev/null 2>&1; then
+		continue
+	fi
+	cp -r "$f" "$dest/"
+done

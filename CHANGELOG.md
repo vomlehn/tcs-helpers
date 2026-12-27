@@ -11,6 +11,17 @@ needs, which `tcs-helpers --require` checks.
 
 ## [Unreleased]
 
+### Added
+
+- `bin/cts-queue`, the merge queue of tcs-xtce, with its helpers
+  `bin/cts-queue-clean-build-output` and `bin/cts-queue-copy-references`
+  and its tests, moved here from a directory of their own: it checks,
+  pushes and merges tcs-xtce branches one at a time, or as a merge train
+  that finds a failing branch by bisection. Its queue and work
+  directories default to `$HOME/working/cts-queue` and `$HOME/working`,
+  and a train reads the GitHub owner from the checkout's `origin`. See
+  "The merge queue" in README.md.
+
 ### Changed
 
 - The release set is 2026.12.18-01, with tcs-xtce and tcsxtce-parse at

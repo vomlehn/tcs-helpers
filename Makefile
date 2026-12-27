@@ -8,8 +8,8 @@
 #                    third-party-notices.py, test
 #                    install-packages.sh's choice of installer,
 #                    self-test operational-names, release-set and
-#                    rust-current, and build, lint and test
-#                    tcs-copy-check
+#                    rust-current, build, lint and test
+#                    tcs-copy-check, and test cts-queue
 #   make copy-check  report passages that share eight or more words in a
 #                    row with a third-party source (README.md, "The
 #                    copy check"); make check runs it too
@@ -87,10 +87,21 @@ check: copy-check
 		bin/rmusb bin/rmv4l2 bin/rmvcan tests/kernel-dummies-guard.sh \
 		packaging/never-packaged.sh tests/never-packaged.sh
 	shellcheck bin/kernel-dummies-guard tests/install-tools-usage.sh
+	shellcheck bin/cts-queue bin/cts-queue-clean-build-output \
+		bin/cts-queue-copy-references \
+		tests/cts-queue-clean-build-output.sh \
+		tests/cts-queue-copy-references.sh \
+		tests/cts-queue-single-lock.sh tests/cts-queue-train-lock.sh \
+		tests/cts-queue-train-owner.sh
 	@echo "shellcheck found nothing"
 	tests/kernel-dummies-guard.sh
 	tests/never-packaged.sh
 	tests/install-tools-usage.sh
+	tests/cts-queue-clean-build-output.sh
+	tests/cts-queue-copy-references.sh
+	tests/cts-queue-single-lock.sh
+	tests/cts-queue-train-lock.sh
+	tests/cts-queue-train-owner.sh
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
 	cd copy-check && cargo fmt --check

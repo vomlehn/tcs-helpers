@@ -1,0 +1,539 @@
+#!/bin/bash
+# cts-queue: check, push and merge tcs-xtce branches without a model.
+#
+# Usage: cts-queue [--no-merge | --batch [--no-wait]] SLOT ITEM...
+#   SLOT        lock file name under the queue directory's slots/ (slot1,
+#               slot2): one full check
+#               runs per slot at a time; flock blocks, without polling,
+#               until the slot is free.
+#   ITEM        PR:WORKTREE (an open PR) or -:WORKTREE (no PR yet; one is
+#               opened from the branch's commits). WORKTREE is the part
+#               after "tcs-xtce-" in $CTS_WORK_DIR/tcs-xtce-WORKTREE.
+#   --no-merge  one item at a time: check, push and open the PR, but
+#               don't merge.
+#   --batch     merge train: merge every item into one integration branch
+#               made from main, run one full check on it, and if it
+#               passes push that branch to main as a fast-forward, so
+#               main gets exactly the tree checked and GitHub marks
+#               every item's PR merged. If it fails, the items
+#               that the failures point to (see suspects()) are checked
+#               apart from the rest, each alone; where nothing points to
+#               an item, the items are split in half and each half run
+#               the same way, so the failing branch is found by
+#               bisection and the rest merge.
+#               Use it when several branches are ready at once: one check
+#               serves them all, where one at a time each needs its own
+#               against the main the last merge made.
+#               Batch runs share one integration worktree, so they
+#               run one at a time, whatever their slots: a later one
+#               waits on slots/train.lock until the earlier one ends.
+#   --no-wait   with --batch: if another batch run is under way, refuse
+#               at once (exit status 1) rather than wait for it.
+#
+# CTS_QUEUE_DIR is the queue directory, which holds results.txt, logs/
+# and slots/; it is $HOME/working/cts-queue unless set. CTS_WORK_DIR is
+# the directory holding the checkouts: tcs-xtce, its worktrees
+# tcs-xtce-WORKTREE, and tcs-helpers; it is $HOME/working unless set.
+# The tests in tcs-helpers' tests/ set both, to run the script away from
+# the real queue.
+#
+# The helpers cts-queue-clean-build-output and cts-queue-copy-references
+# are found beside this script.
+#
+# Without either flag, each item in turn: refuse a dirty worktree or a
+# branch other than the PR's; merge origin/main (conflicts only in
+# generated .html pages are resolved by rebuilding them, any other
+# conflict is reported); run the full check under the slot lock; push;
+# open the PR if there is none; merge it if main hasn't moved; then
+# remove the worktree, its build output and the branch. A failing item
+# is reported in results.txt with its log, and the queue goes on.
+#
+# Only this script merges to main while it runs: a main that moves under
+# a check makes the check stale, and the item or batch is reported for
+# requeueing rather than merged.
+set -u
+# The directory holding this script and its helpers, made absolute
+# before any cd into a worktree.
+queue_bin=$(cd "$(dirname "$0")" && pwd)
+
+# Compile through sccache when it is installed: each check builds from a
+# clean target/, and the cache spares recompiling what an earlier check of
+# any worktree already compiled.
+if [ -z "${RUSTC_WRAPPER:-}" ] && [ -x "$HOME/.cargo/bin/sccache" ]; then
+	export RUSTC_WRAPPER="$HOME/.cargo/bin/sccache"
+	export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-30G}"
+fi
+Q=${CTS_QUEUE_DIR:-$HOME/working/cts-queue}
+W=${CTS_WORK_DIR:-$HOME/working}
+mode="single"
+nowait=0
+case "${1:-}" in
+--no-merge) mode="nomerge"; shift ;;
+--batch)
+	mode="batch"; shift
+	if [ "${1:-}" = --no-wait ]; then
+		nowait=1; shift
+	fi
+	;;
+esac
+slot=$1; shift
+mkdir -p "$Q/logs" "$Q/slots"
+unset CARGO_TARGET_DIR
+export TCS_HELPERS=$W/tcs-helpers
+
+# result ITEM TEXT: append one line to the results file and print it on
+# standard error, so that functions whose output is captured (prepare,
+# publish) can report too.
+result() {
+	echo "$(date '+%F %T') $1: $2" | tee -a "$Q/results.txt" >&2
+}
+
+# full_check LOG: run every check CI runs, keep going past failures, and
+# return non-zero if any failed. Build output is removed afterwards so
+# that only one target directory per slot takes disk space.
+full_check() {
+	local log=$1 rc=0
+	# Append: the log already holds what came before the check, such
+	# as the conflicts that left an item out of a batch.
+	make -k fmt-check rust python test samples-check html \
+		packet-check tcsxtce-h-check >> "$log" 2>&1 || rc=1
+	make html-check >> "$log" 2>&1 || rc=1
+	make clippy >> "$log" 2>&1 || rc=1
+	python3 -I tests/line_width.py >> "$log" 2>&1 || rc=1
+	python3 -I tests/doc_headers.py >> "$log" 2>&1 || rc=1
+	# xref-check arrives with #255; run it where the branch has it.
+	if make -n xref-check > /dev/null 2>&1; then
+		make xref-check >> "$log" 2>&1 || rc=1
+	fi
+	(cd rust && cargo check --workspace --tests) >> "$log" 2>&1 || rc=1
+	# changelog-check arrives with the change log (tcs-xtce #309): an
+	# API change must add its line under Unreleased in CHANGELOG.md.
+	if make -n changelog-check > /dev/null 2>&1; then
+		make changelog-check >> "$log" 2>&1 || rc=1
+	fi
+	git status --porcelain --untracked-files=no | grep -q . && {
+		echo "CHECK LEFT TRACKED FILES CHANGED:" >> "$log"
+		git status --short >> "$log"; rc=1; }
+	"$queue_bin/cts-queue-clean-build-output" .
+	return $rc
+}
+
+# quick_check LOG: the checks that take seconds and need no build (line
+# width, doc headers, cross-references), run before the full check, which
+# takes about 40 minutes: most failed full checks failed one of these.
+# Returns non-zero, with the failures in LOG, if any fails.
+quick_check() {
+	local log=$1 rc=0
+	echo "== quick checks" >> "$log"
+	python3 -I tests/line_width.py >> "$log" 2>&1 || rc=1
+	python3 -I tests/doc_headers.py >> "$log" 2>&1 || rc=1
+	if [ -f tests/xref_check.py ]; then
+		python3 -I tests/xref_check.py >> "$log" 2>&1 || rc=1
+	fi
+	return $rc
+}
+
+# unlocked_check LOG: run the quick checks, then, if they pass,
+# full_check in the current directory, by a caller already holding the
+# slot.
+unlocked_check() {
+	quick_check "$1" || {
+		echo "QUICK CHECKS FAILED; full check not run" >> "$1"
+		return 1; }
+	full_check "$1"
+}
+
+# locked_check LOG: run the quick checks, then, if they pass, full_check
+# in the current directory while holding this run's slot.
+locked_check() {
+	quick_check "$1" || {
+		echo "QUICK CHECKS FAILED; full check not run" >> "$1"
+		return 1; }
+	# The child shell gets the function but not this shell's variables:
+	# give it queue_bin, which full_check needs to clean build output.
+	flock "$Q/slots/$slot.lock" bash -c "queue_bin='$queue_bin';
+		$(declare -f full_check); full_check '$1'"
+}
+
+# merge_main LOG REF [MESSAGE]: merge REF into the current branch, with
+# MESSAGE as the merge commit's message if given. Conflicts only in
+# generated .html pages are resolved by rebuilding the pages; any other
+# conflict aborts the merge. Returns non-zero, with the conflicting files
+# in LOG, on a conflict that needs a person.
+merge_main() {
+	local log=$1 ref=$2 msg=${3:-}
+	if git merge -q --no-edit ${msg:+-m "$msg"} "$ref" >> "$log" 2>&1
+	then
+		return 0
+	fi
+	if git diff --name-only --diff-filter=U | grep -qv '\.html$'; then
+		git diff --name-only --diff-filter=U >> "$log"
+		git merge --abort
+		return 1
+	fi
+	if ! { git diff --name-only --diff-filter=U |
+		xargs git checkout --theirs -- &&
+		make -s html >> "$log" 2>&1 &&
+		git add -u && git commit -q --no-edit; }
+	then
+		git merge --abort 2>/dev/null
+		return 1
+	fi
+	# A conflict committed with its markers left in would pass the
+	# merge; refuse it if any tracked file still has one.
+	! git grep -qE '^(<<<<<<<|>>>>>>>) ' HEAD -- . ':!*.html'
+}
+
+# prepare ITEM: check an item's worktree is ready (clean, on its PR's
+# branch) and bring it up to date with origin/main. Prints the branch
+# name; returns non-zero after recording why it isn't ready.
+prepare() {
+	local item=$1 pr=${1%%:*} w=${1#*:} dir br log head
+	dir=$W/tcs-xtce-$w
+	log=$Q/logs/$w.log
+	: > "$log"
+	cd "$dir" 2>/dev/null || {
+		result "$item" "no worktree $dir"; return 1; }
+	br=$(git branch --show-current)
+	if [ "$pr" != - ]; then
+		head=$(gh pr view "$pr" --json headRefName -q .headRefName)
+		[ "$br" = "$head" ] || {
+			result "$item" "on $br, PR is $head"; return 1; }
+	fi
+	[ -z "$(git status --porcelain --untracked-files=no)" ] || {
+		result "$item" "uncommitted changes"; return 1; }
+	git fetch -q origin
+	merge_main "$log" origin/main || {
+		result "$item" "MERGE CONFLICT with main (see $log)"
+		return 1; }
+	echo "$br"
+}
+
+# publish ITEM: push the current worktree's branch and open its PR if it
+# has none. Prints the PR number.
+publish() {
+	local item=$1 pr=${1%%:*} title body
+	git push -q origin HEAD 2>> "$Q/logs/${1#*:}.log" || {
+		result "$item" "push failed"; return 1; }
+	if [ "$pr" = - ]; then
+		title=$(git log --reverse --format=%s origin/main..HEAD |
+			head -1)
+		body=$(git log --reverse --format='- %s' origin/main..HEAD)
+		body="$body
+
+Full local check passed (cts-queue).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+		pr=$(gh pr create --title "$title" --body "$body" |
+			grep -oE '[0-9]+$') || {
+			result "$item" "PR not opened"; return 1; }
+		result "$item" "opened PR #$pr"
+	fi
+	echo "$pr"
+}
+
+# finish ITEM PR BRANCH: merge the PR on GitHub, then clean up.
+finish() {
+	local item=$1 pr=$2 br=$3 log=$Q/logs/${1#*:}.log
+	# Merge on GitHub only: gh's --delete-branch also switches the
+	# worktree to main, which another worktree has checked out.
+	gh pr merge "$pr" --merge >> "$log" 2>&1 || {
+		result "$item" "merge refused (see $log)"; return 1; }
+	result "$item" "MERGED #$pr"
+	cleanup "$item" "$br"
+}
+
+# cleanup ITEM BRANCH: once an item's branch is on main, delete the
+# branch on GitHub and here, and remove its worktree unless it holds
+# untracked files someone made.
+cleanup() {
+	local item=$1 br=$2 dir=$W/tcs-xtce-${1#*:}
+	local log=$Q/logs/${1#*:}.log
+	cd "$dir" || return 1
+	git push -q origin --delete "$br" 2>> "$log"
+	if git status --porcelain | grep -q '^??'; then
+		result "$item" "worktree kept: untracked files"
+		return 0
+	fi
+	cd "$W/tcs-xtce" || return 1
+	git worktree remove --force "$dir" &&
+		git branch -D "$br" > /dev/null 2>&1
+	result "$item" "worktree and branch removed"
+}
+
+# one ITEM: check, push and (unless --no-merge) merge one item, holding
+# this run's slot from merging main in until the item is merged. Merging
+# main in before waiting for the slot let an item ahead in the queue
+# merge meanwhile, so the waiting item's whole check was thrown away as
+# "main moved" (2026-12-24, reason-absent behind contradictory-70-text).
+one() {
+	local item=$1 br pr base log=$Q/logs/${1#*:}.log fd
+	exec {fd}> "$Q/slots/$slot.lock"
+	result "$item" "waiting for $slot"
+	flock "$fd"
+	one_locked "$item"
+	local rc=$?
+	exec {fd}>&-
+	return $rc
+}
+
+# one_locked ITEM: the body of one, run while holding the slot.
+one_locked() {
+	local item=$1 br pr base log=$Q/logs/${1#*:}.log
+	br=$(prepare "$item") || return 1
+	cd "$W/tcs-xtce-${item#*:}" || return 1
+	base=$(git rev-parse origin/main)
+	result "$item" "check started ($slot)"
+	unlocked_check "$log" || {
+		result "$item" "CHECK FAILED (see $log)"; return 1; }
+	pr=$(publish "$item") || return 1
+	[ $mode = single ] || {
+		result "$item" "PUSHED, check passed"; return 0; }
+	git fetch -q origin
+	[ "$(git rev-parse origin/main)" = "$base" ] || {
+		result "$item" "main moved during the check; requeue"
+		return 1; }
+	finish "$item" "$pr" "$br"
+}
+
+# suspects LOG ITEM...: name the items most likely to have caused a
+# failed batch check, so that the next round tests them apart from the
+# rest instead of splitting the batch blindly in half (each round is a
+# full check, about 40 minutes). An item is a suspect if:
+#   - its branch adds or changes a failing test function by name; or,
+#     failing that, changes a file where a test panicked; or, failing
+#     that, changes a file the log names as failing: a Rust test
+#     (cargo's "--test NAME" rerun hint), a Python test module ("FAIL:
+#     test (module.Class...)"), a file rustfmt or pyalign wants
+#     changed; or
+#   - one of the quick checks that failed in the log (doc-headers,
+#     line-width, xref-check) fails in the item's own worktree, which
+#     takes seconds and needs no build.
+# Prints the suspect items, one per line; prints nothing if none is
+# found, in which case the caller bisects.
+suspects() {
+	local log=$1; shift
+	local files item w br quick=() t
+	files=$( {
+		grep -oE "rerun pass \`[^\`]*--test [A-Za-z0-9_]+" "$log" |
+			grep -oE '[A-Za-z0-9_]+$' | sed 's/$/.rs/'
+		grep -oE '^(FAIL|ERROR): [^ ]+ \([A-Za-z0-9_.]+' "$log" |
+			sed 's/.*(//' | awk -F. '{print $(NF-1) ".py"}'
+		grep -oE '^Diff in [^:]+' "$log" | sed 's/^Diff in //'
+		grep -oE '^pyalign: [^ ]+ is not laid out' "$log" |
+			awk '{print $2}'
+	} | xargs -r -n1 basename | sort -u )
+	for t in doc-headers line-width xref-check; do
+		grep -q "^make: \*\*\* \[Makefile:[0-9]*: $t\]" "$log" &&
+			quick+=("$t")
+	done
+	# The quick checks run before the full one name no make target.
+	if grep -q '^QUICK CHECKS FAILED' "$log"; then
+		quick=(doc-headers line-width xref-check)
+	fi
+	# A failing test's own name narrows the search further than its
+	# file, which other branches may also touch: when a branch adds or
+	# changes the failing test function, only such branches are named.
+	local names byname=()
+	names=$( {
+		grep -oE "^thread '[^']+' \([0-9]+\) panicked" "$log" |
+			sed "s/^thread '//; s/'.*//" | sed 's/.*:://'
+		grep -oE '^(FAIL|ERROR): [A-Za-z0-9_]+' "$log" |
+			awk '{print $2}'
+	} | sort -u | paste -sd'|')
+	if [ -n "$names" ]; then
+		for item in "$@"; do
+			cd "$W/tcs-xtce-${item#*:}" 2>/dev/null || continue
+			br=$(git branch --show-current)
+			git diff "origin/main...$br" |
+				grep -E "^\+.*\b(fn|def) ($names)\b" \
+				> /dev/null && byname+=("$item")
+		done
+		if [ "${#byname[@]}" -gt 0 ]; then
+			printf '%s\n' "${byname[@]}"
+			return 0
+		fi
+	fi
+	# Next, the files where tests panicked: the code at fault is more
+	# likely there than in the test file, which many branches touch.
+	local pfiles byfile=()
+	pfiles=$(grep -oE 'panicked at [^:]+' "$log" | sed 's/.* //' |
+		xargs -r -n1 basename | sort -u)
+	if [ -n "$pfiles" ]; then
+		for item in "$@"; do
+			cd "$W/tcs-xtce-${item#*:}" 2>/dev/null || continue
+			br=$(git branch --show-current)
+			git diff --name-only "origin/main...$br" |
+				xargs -r -n1 basename |
+				grep -xF -f <(echo "$pfiles") > /dev/null &&
+				byfile+=("$item")
+		done
+		if [ "${#byfile[@]}" -gt 0 ]; then
+			printf '%s\n' "${byfile[@]}"
+			return 0
+		fi
+	fi
+	for item in "$@"; do
+		w=${item#*:}
+		cd "$W/tcs-xtce-$w" 2>/dev/null || continue
+		br=$(git branch --show-current)
+		if [ -n "$files" ] && git diff --name-only "origin/main...$br" |
+			xargs -r -n1 basename |
+			grep -xF -f <(echo "$files") > /dev/null
+		then
+			echo "$item"; continue
+		fi
+		for t in "${quick[@]}"; do
+			if ! make -s "$t" > /dev/null 2>&1; then
+				echo "$item"; break
+			fi
+		done
+	done
+}
+
+# batch NAME ITEM...: the merge train. Prepares and publishes every item,
+# merges them all into a fresh integration worktree made from
+# origin/main, checks it once, and merges every PR if it passes; on a
+# failure, runs each half of the items as a batch of its own. A batch of
+# one is checked in the integration worktree like any other, so its log
+# is the batch's.
+batch() {
+	local name=$1; shift
+	local items=() brs=() prs=() item br pr base int log n half
+	[ $# -gt 0 ] || return 0
+	# The owner of the GitHub repository, for the merge commits'
+	# messages, which name each PR as GitHub does: "Merge pull request
+	# #N from OWNER/BRANCH". OWNER is read from origin's URL,
+	# git@github.com:OWNER/REPO, or https:// or ssh:// followed by
+	# github.com/OWNER/REPO, before any item is pushed.
+	local url owner gh_prefix
+	gh_prefix='(git@github\.com:|(https|ssh)://([^@/]+@)?github\.com/)'
+	url=$(git -C "$W/tcs-xtce" remote get-url origin 2>/dev/null)
+	owner=$(printf '%s\n' "$url" |
+		sed -nE "s#^$gh_prefix([^/]+)/.*#\\4#p")
+	[ -n "$owner" ] || {
+		result "train $name" "the origin of $W/tcs-xtce is\
+ '$url', not a GitHub repository; a train merges only on GitHub, so\
+ give the checkout a GitHub origin (git remote set-url origin URL)"
+		return 1; }
+	for item in "$@"; do
+		br=$(prepare "$item") || continue
+		cd "$W/tcs-xtce-${item#*:}" || continue
+		pr=$(publish "$item") || continue
+		# Name the PR from now on, so that a bisected half doesn't
+		# try to open it again.
+		items+=("$pr:${item#*:}"); brs+=("$br"); prs+=("$pr")
+	done
+	n=${#items[@]}
+	[ "$n" -gt 0 ] || return 0
+	int=$W/tcs-xtce-train
+	log=$Q/logs/train-$name.log
+	: > "$log"
+	cd "$W/tcs-xtce" || {
+		result "train $name" "no checkout $W/tcs-xtce"; return 1; }
+	git fetch -q origin
+	base=$(git rev-parse origin/main)
+	git worktree remove --force "$int" 2>/dev/null
+	git branch -D train > /dev/null 2>&1
+	git worktree add -q -b train "$int" "$base" >> "$log" 2>&1 || {
+		result "train $name" "integration worktree not made"
+		return 1; }
+	# The schema tests need the untracked spec files.
+	[ -d references ] && "$queue_bin/cts-queue-copy-references" \
+		references "$int/references"
+	cd "$int" || {
+		result "train $name" "integration worktree $int missing"
+		return 1; }
+	local ok=() okbr=() okpr=() i
+	for i in "${!items[@]}"; do
+		if merge_main "$log" "${brs[$i]}" \
+			"Merge pull request #${prs[$i]} from $owner/${brs[$i]}"
+		then
+			ok+=("${items[$i]}"); okbr+=("${brs[$i]}")
+			okpr+=("${prs[$i]}")
+		else
+			result "${items[$i]}" \
+				"CONFLICTS with others in train $name; left out"
+		fi
+	done
+	result "train $name" "check started ($slot): ${ok[*]}"
+	if locked_check "$log"; then
+		git fetch -q origin
+		if [ "$(git rev-parse origin/main)" != "$base" ]; then
+			result "train $name" "main moved during check; requeue"
+			return 1
+		fi
+		# Land the checked branch itself: a fast-forward of main to
+		# it gives main exactly the tree the check passed, where
+		# merging each PR on GitHub in turn would redo merges the
+		# batch had already resolved (and a conflict GitHub can't
+		# resolve, such as rebuilt pages, would stop it). GitHub
+		# marks each PR merged once its commits are on main.
+		if ! git push -q origin HEAD:main >> "$log" 2>&1; then
+			result "train $name" \
+				"push to main refused (main moved?); requeue"
+			return 1
+		fi
+		for i in "${!ok[@]}"; do
+			result "${ok[$i]}" "MERGED #${okpr[$i]} (train $name)"
+			cleanup "${ok[$i]}" "${okbr[$i]}"
+		done
+		cd "$int" || return 1
+	elif [ "${#ok[@]}" -eq 1 ]; then
+		result "${ok[0]}" "CHECK FAILED (see $log)"
+	else
+		local sus=() rest=() k
+		mapfile -t sus < <(suspects "$log" "${ok[@]}")
+		cd "$int" || return 1
+		if [ "${#sus[@]}" -gt 0 ] && [ "${#sus[@]}" -lt "${#ok[@]}" ]
+		then
+			# Check the rest together, then each suspect alone.
+			for i in "${ok[@]}"; do
+				printf '%s\n' "${sus[@]}" | grep -qxF "$i" ||
+					rest+=("$i")
+			done
+			result "train $name" \
+				"check failed; suspects ${sus[*]} (see $log)"
+			batch "${name}r" "${rest[@]}"
+			k=0
+			for i in "${sus[@]}"; do
+				k=$((k + 1))
+				batch "${name}s$k" "$i"
+			done
+		else
+			result "train $name" \
+				"check failed; bisecting (see $log)"
+			half=$(( ${#ok[@]} / 2 ))
+			batch "${name}a" "${ok[@]:0:$half}"
+			batch "${name}b" "${ok[@]:$half}"
+		fi
+	fi
+	cd "$W/tcs-xtce" || return 1
+	git worktree remove --force "$int" 2>/dev/null
+	git branch -D train > /dev/null 2>&1
+	return 0
+}
+
+if [ $mode = batch ]; then
+	# Every batch run, whatever its slot, makes its integration
+	# worktree at the one path $W/tcs-xtce-train, on the one branch
+	# train, and removes it when done: a second run started while one
+	# is checking would delete the first's worktree under it. Hold one
+	# lock for the whole run, so batch runs follow one another; flock
+	# blocks, without polling, until the earlier run ends.
+	exec 9> "$Q/slots/train.lock"
+	if [ $nowait = 1 ]; then
+		flock -n 9 || {
+			result "queue $slot" "refused: another batch run\
+ holds slots/train.lock; leave out --no-wait to wait for it"
+			exit 1; }
+	else
+		flock 9
+	fi
+	batch "$(date +%H%M)" "$@"
+else
+	for item in "$@"; do
+		one "$item" || true
+	done
+fi
+result "queue $slot" "done"
