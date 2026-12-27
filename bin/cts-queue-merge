@@ -1,0 +1,186 @@
+#!/bin/bash
+# cts-queue-merge: merge a branch into a tcs-xtce worktree for cts-queue,
+# leaving the generated pages' conflicts to one rebuild after the last
+# merge, and make that rebuild.
+#
+# A generated page is a file whose git attribute linguist-generated is
+# set (or true): the attribute GitHub uses to collapse a generated file's
+# diff in a pull request (its Linguist library's documentation,
+# https://github.com/github-linguist/linguist/blob/main/docs/overrides.md,
+# checked 2026-12-27). A project's .gitattributes marks its pages so.
+#
+# Two branches that each change a page's source both change the page, and
+# merging them makes a conflict in the page that no person needs to
+# resolve: the page is made again from the merged source. cts-queue used
+# to rebuild the pages at each such merge, inside the merge commit, so a
+# train of several branches rebuilt them several times, and a page that
+# merged without a conflict could still be left behind its merged source.
+# Now each merge takes the current branch's side of a conflicting page,
+# and the pages are rebuilt once, after the last merge, in a commit of
+# their own.
+#
+# Usage: cts-queue-merge merge LOG REF [MESSAGE]
+#        cts-queue-merge pages LOG
+#   merge   merge REF into the current branch, with MESSAGE as the merge
+#           commit's message if given. Conflicts in generated pages only
+#           are resolved by keeping the current branch's side, to be
+#           made again by "pages"; any other conflict aborts the merge,
+#           with the conflicting files named in LOG, and the exit status
+#           is 1.
+#   pages   remove the generated pages git tracks, build them again
+#           with make's html target, and commit those that changed, as
+#           one commit of their own. Exit status 1, with tracked files
+#           restored and the reason in LOG, where the pages could not be
+#           built, a page was not built, or the build changed a tracked
+#           file that is not a generated page.
+#   LOG     the file the merge's or build's output is appended to.
+# Run in the top directory of the worktree, which must hold no
+# uncommitted changes to tracked files.
+set -u
+
+# usage: print the Usage lines of the comment at the top of this script,
+# from "# Usage:" to the first bare "#", without their leading "# ".
+usage() {
+	sed -n '/^# Usage:/,/^#$/{/^#$/d;s/^# \{0,1\}//;p;}' \
+		"$(readlink -f "$0")"
+}
+
+# is_page FILE: succeed where FILE is a generated page, by its
+# linguist-generated attribute.
+is_page() {
+	case "$(git check-attr linguist-generated -- "$1")" in
+	*': linguist-generated: set' | *': linguist-generated: true')
+		return 0 ;;
+	esac
+	return 1
+}
+
+# do_merge LOG REF [MESSAGE]: the merge command; see the head of this
+# file. Returns 0 when merged, 1 on a conflict that needs a person.
+do_merge() {
+	local log=$1 ref=$2 msg=${3:-} f others=0 conflicts
+	if git merge -q --no-edit ${msg:+-m "$msg"} "$ref" >> "$log" 2>&1
+	then
+		return 0
+	fi
+	conflicts=$(git diff --name-only --diff-filter=U)
+	if [ -z "$conflicts" ]; then
+		# The merge failed before any file conflicted, such as on a
+		# REF that doesn't exist: git has said why in the log.
+		git merge --abort 2>/dev/null
+		return 1
+	fi
+	while IFS= read -r f; do
+		is_page "$f" || others=1
+	done <<< "$conflicts"
+	if [ $others = 1 ]; then
+		echo "cts-queue-merge: merging $ref conflicts in these" \
+			"files, which a person must resolve:" >> "$log"
+		echo "$conflicts" >> "$log"
+		git merge --abort
+		return 1
+	fi
+	# Keep this branch's side of each page; "pages" makes it again. A
+	# page this branch deleted stays deleted.
+	while IFS= read -r f; do
+		if git cat-file -e ":2:$f" 2>/dev/null; then
+			git checkout -q --ours -- "$f" && git add -- "$f"
+		else
+			git rm -q -- "$f"
+		fi || {
+			git merge --abort 2>/dev/null
+			return 1; }
+	done <<< "$conflicts"
+	echo "cts-queue-merge: merging $ref conflicted only in generated" \
+		"pages, kept as they were to be made again:" >> "$log"
+	echo "$conflicts" >> "$log"
+	git commit -q --no-edit >> "$log" 2>&1 || {
+		git merge --abort 2>/dev/null
+		return 1; }
+	# A conflict committed with its markers left in would pass the
+	# merge; refuse it if any tracked file but a page still has one.
+	if git grep -qE '^(<<<<<<<|>>>>>>>) ' HEAD -- . \
+		':(exclude,attr:linguist-generated)' \
+		':(exclude,attr:linguist-generated=true)'
+	then
+		echo "cts-queue-merge: conflict markers are left in" \
+			"tracked files after merging $ref" >> "$log"
+		return 1
+	fi
+}
+
+# do_pages LOG: the pages command; see the head of this file. Returns 0
+# when the pages are up to date and committed, 1 otherwise.
+do_pages() {
+	local log=$1 f pages changed others=0 missing=
+	# Remove every page first, so that make builds each again: a page
+	# kept from one side of a merge is newer than its merged source, and
+	# make, going by the files' times, would leave it as it is.
+	pages=$(git ls-files -- ':(attr:linguist-generated)' \
+		':(attr:linguist-generated=true)')
+	if [ -n "$pages" ]; then
+		while IFS= read -r f; do
+			rm -f -- "$f"
+		done <<< "$pages"
+	fi
+	if ! make -s html >> "$log" 2>&1; then
+		echo "cts-queue-merge: the pages could not be built (make" \
+			"html); tracked files restored" >> "$log"
+		git checkout -q -- .
+		return 1
+	fi
+	if [ -n "$pages" ]; then
+		while IFS= read -r f; do
+			[ -e "$f" ] || missing="$missing $f"
+		done <<< "$pages"
+	fi
+	if [ -n "$missing" ]; then
+		echo "cts-queue-merge: make html did not build these" \
+			"pages, which .gitattributes marks" \
+			"linguist-generated, so tracked files are" \
+			"restored:$missing" >> "$log"
+		git checkout -q -- .
+		return 1
+	fi
+	changed=$(git status --porcelain --untracked-files=no |
+		cut -c4-)
+	[ -n "$changed" ] || return 0
+	while IFS= read -r f; do
+		is_page "$f" || others=1
+	done <<< "$changed"
+	if [ $others = 1 ]; then
+		echo "cts-queue-merge: make html changed tracked files that" \
+			"are not generated pages (no linguist-generated" \
+			"attribute in .gitattributes); tracked files" \
+			"restored:" >> "$log"
+		echo "$changed" >> "$log"
+		git checkout -q -- .
+		return 1
+	fi
+	git add -u &&
+		git commit -q \
+			-m "Rebuild the generated HTML pages after merging" \
+			>> "$log" 2>&1
+}
+
+case "${1:-}" in
+merge)
+	if [ $# -lt 3 ] || [ $# -gt 4 ]; then
+		usage >&2
+		exit 2
+	fi
+	shift
+	do_merge "$@"
+	;;
+pages)
+	if [ $# -ne 2 ]; then
+		usage >&2
+		exit 2
+	fi
+	do_pages "$2"
+	;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac

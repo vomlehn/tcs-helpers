@@ -901,14 +901,16 @@ bin/cts-queue [--no-merge | --batch [--no-wait]] SLOT ITEM...
 
 With no option, it takes the items one at a time. For each, it refuses a
 worktree with uncommitted changes, or on a branch other than its pull
-request's; merges `origin/main` into it, rebuilding the generated HTML
-pages where only they conflict and stopping on any other conflict; runs
-a few quick checks (line width, documentation headers, cross-references)
-and, if they pass, the full check, about 40 minutes; pushes the branch;
-opens its pull request if it has none; and merges it, if `main` has not
-moved since the check began. A merged item's worktree, build output and
-branch are removed, but a worktree holding untracked files is kept. An
-item that fails is reported, and the queue goes on to the next.
+request's; merges `origin/main` into it, keeping the branch's side of
+any generated page that conflicts and stopping on any other conflict,
+then builds the pages again in a commit of their own (see "Generated
+pages" below); runs a few quick checks (line width, documentation
+headers, cross-references) and, if they pass, the full check, about 40
+minutes; pushes the branch; opens its pull request if it has none; and
+merges it, if `main` has not moved since the check began. A merged
+item's worktree, build output and branch are removed, but a worktree
+holding untracked files is kept. An item that fails is reported, and the
+queue goes on to the next.
 `--no-merge` does everything but the merge.
 
 `--batch` runs the items as a merge train, the way bors and GitLab's
@@ -926,7 +928,26 @@ quick check the log shows failing. Where nothing points to an item, the
 items are split in half and each half is run as a train of its own, and
 so on, so that the failing branch is found by bisection and the rest
 merge. An item that conflicts with the others is left out of the train
-and reported.
+and reported. After the last merge, the pages are built again once, in a
+commit of their own, before the check.
+
+Generated pages are the files a project's `.gitattributes` marks with
+the attribute `linguist-generated`, which GitHub's Linguist library
+defines for generated files and GitHub uses to collapse their diffs in a
+pull request ([Linguist's
+overrides](https://github.com/github-linguist/linguist/blob/main/docs/overrides.md)).
+Two branches that each change a page's source both change the page, and
+their merge conflicts in it with nothing a person needs to decide: the
+page is made again from the merged source. So a merge whose conflicts
+are all in generated pages keeps the branch's side of each, and once
+the merges are done, every generated page git tracks is removed and
+built again with `make html`, and those that changed are committed
+together, "Rebuild the generated HTML pages after merging". This also
+brings up to date a page that merged without a conflict but from two
+sources. A conflict in any other file, an `.html` file written by hand
+included, stops the merge for a person, as do a page build that fails, a
+page `make html` does not build, and a build that changes a tracked file
+that isn't a generated page.
 
 A slot, `SLOT`, is the name of a lock file under the queue directory's
 `slots/`, such as `slot1`: one full check runs in each slot at a time,
@@ -965,13 +986,14 @@ is committed.
 
 Each check builds from a clean `target/`, through `sccache` where
 `~/.cargo/bin/sccache` is installed, so that what an earlier check
-compiled is not compiled again. Two helpers, found beside
+compiled is not compiled again. Three helpers, found beside
 `bin/cts-queue`, do one thing each for it:
 
 | Script | What it does |
 |---|---|
 | `bin/cts-queue-clean-build-output DIR` | Removes every `target` directory under `DIR`, and every link named `target`, after a check, so that each slot keeps only one build on disk |
 | `bin/cts-queue-copy-references SRC DEST` | Copies the fetched files in tcs-xtce's `references` (schemas and specifications, which git does not track) into a train's worktree, leaving the files git tracks there as they are |
+| `bin/cts-queue-merge merge LOG REF [MESSAGE]`, `bin/cts-queue-merge pages LOG` | Merges a branch, leaving conflicts in generated pages to be built again, and builds the pages again in a commit of their own: see "Generated pages" above |
 
 Table: The helpers of cts-queue
 
@@ -1179,9 +1201,14 @@ together once `make hooks` has been run here.
   `tests/cts-queue-train-owner.sh`, that a train reads the GitHub owner
   from `origin` and is refused where `origin` is not on GitHub;
   `tests/cts-queue-clean-build-output.sh`, that build directories and
-  the links to them are removed and sources kept; and
+  the links to them are removed and sources kept;
   `tests/cts-queue-copy-references.sh`, that fetched reference files are
-  copied and tracked ones left alone;
+  copied and tracked ones left alone; and
+  `tests/cts-queue-page-conflicts.sh`, that `cts-queue-merge` resolves a
+  merge whose conflicts are only in generated pages and builds the pages
+  again from the merged source in a commit of their own, and stops on a
+  conflict in any other file, on a page build that fails or leaves out a
+  page, and on a build that changes another tracked file;
 - `packaging/test-check.sh`, which makes installation checks with
   `make-check.sh` and runs them on stand-in programs that pass, fail and
   hang, holding their output and exit status to what is promised;

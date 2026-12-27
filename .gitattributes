@@ -1,0 +1,14 @@
+# Every change adds its line under Unreleased at the same spot, so any two
+# branches merged together would conflict there. union keeps both sides'
+# lines, ours first, with no conflict markers. It can leave a section
+# heading both sides added (two "### Added") or both versions of a line
+# both sides changed; tcs-helpers has no check of its own for those yet,
+# so look over CHANGELOG.md after such a merge.
+CHANGELOG.md merge=union
+
+# Pages made from a source, which bin/cts-queue-merge leaves to be built
+# again after a merge rather than counting their conflicts against a
+# branch; GitHub also collapses their diffs in a pull request. index.html
+# is made from README.md (make index.html). pages/pandoc-head.html is
+# written by hand, and is not marked.
+index.html linguist-generated

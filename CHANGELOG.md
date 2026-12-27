@@ -25,8 +25,22 @@ needs, which `tcs-helpers --require` checks.
   refuses to start, naming the helper, when one isn't beside it. Run
   without a SLOT or without any ITEM, it says which is missing, prints
   its usage and exits with status 2.
+- `.gitattributes`: git merges CHANGELOG.md with its union driver, so
+  branches that each add a line under Unreleased merge with no conflict,
+  and marks index.html `linguist-generated`, a page made from README.md.
 
 ### Changed
+
+- `cts-queue` merges through a new helper, `bin/cts-queue-merge`. A
+  merge whose conflicts are all in generated pages, the files a
+  project's `.gitattributes` marks `linguist-generated`, keeps the
+  branch's side of each; after the last merge, of `main` into an item or
+  of a train's items, the pages are built again once, from the merged
+  sources, in a commit of their own. The pages were rebuilt inside each
+  merge commit, at every merge whose pages conflicted, and found by the
+  name `*.html`, which also took in pages written by hand. A project's
+  pages must now be marked for the queue to resolve their conflicts.
+  Tested by `tests/cts-queue-page-conflicts.sh`.
 
 - The release set is 2026.12.18-01, with tcs-xtce and tcsxtce-parse at
   0.8.2, which reads a value set raw as an engineering value while it

@@ -88,9 +88,10 @@ check: copy-check
 		packaging/never-packaged.sh tests/never-packaged.sh
 	shellcheck bin/kernel-dummies-guard tests/install-tools-usage.sh
 	shellcheck bin/cts-queue bin/cts-queue-clean-build-output \
-		bin/cts-queue-copy-references \
+		bin/cts-queue-copy-references bin/cts-queue-merge \
 		tests/cts-queue-clean-build-output.sh \
 		tests/cts-queue-copy-references.sh \
+		tests/cts-queue-page-conflicts.sh \
 		tests/cts-queue-single-lock.sh tests/cts-queue-train-lock.sh \
 		tests/cts-queue-train-owner.sh tests/cts-queue-usage.sh \
 		tests/cts-queue-via-link.sh
@@ -100,6 +101,7 @@ check: copy-check
 	tests/install-tools-usage.sh
 	tests/cts-queue-clean-build-output.sh
 	tests/cts-queue-copy-references.sh
+	tests/cts-queue-page-conflicts.sh
 	tests/cts-queue-single-lock.sh
 	tests/cts-queue-train-lock.sh
 	tests/cts-queue-train-owner.sh
