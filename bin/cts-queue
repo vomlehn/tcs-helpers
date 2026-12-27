@@ -53,8 +53,18 @@
 # requeueing rather than merged.
 set -u
 # The directory holding this script and its helpers, made absolute
-# before any cd into a worktree.
-queue_bin=$(cd "$(dirname "$0")" && pwd)
+# before any cd into a worktree. The script is often run through a
+# symbolic link (the queue directory's cts-queue.sh), so the link is
+# followed to the real file: the helpers lie beside that, not the link.
+queue_bin=$(dirname "$(readlink -f "$0")")
+for helper in cts-queue-clean-build-output cts-queue-copy-references; do
+	if [ ! -x "$queue_bin/$helper" ]; then
+		echo "cts-queue: the helper $helper isn't in $queue_bin," \
+			"beside this script; run cts-queue from a tcs-helpers" \
+			"checkout's bin/, or through a link to it" >&2
+		exit 2
+	fi
+done
 
 # Compile through sccache when it is installed: each check builds from a
 # clean target/, and the cache spares recompiling what an earlier check of
