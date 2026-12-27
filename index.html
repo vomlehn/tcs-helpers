@@ -294,6 +294,8 @@ which part</a></li>
 id="toc-quotations-and-titles">Quotations and titles</a></li>
 <li><a href="#running-it" id="toc-running-it">Running it</a></li>
 </ul></li>
+<li><a href="#the-merge-queue" id="toc-the-merge-queue">The merge
+queue</a></li>
 <li><a href="#kernel-dummy-devices" id="toc-kernel-dummy-devices">Kernel
 dummy devices</a></li>
 <li><a href="#troubleshooting"
@@ -364,6 +366,12 @@ project</td>
 <td>Finds passages that share eight or more words in a row with a
 third-party source</td>
 <td><a href="#the-copy-check">The copy check</a></td>
+</tr>
+<tr>
+<td><code>bin/cts-queue</code></td>
+<td>Checks, pushes and merges tcs-xtce branches, one at a time or as a
+merge train</td>
+<td><a href="#the-merge-queue">The merge queue</a></td>
 </tr>
 <tr>
 <td><code>bin/mk-kernel-dummies</code>,
@@ -1480,6 +1488,149 @@ copy-check:
 check itself, for Rust programs that check text of their own: the
 conformance suite’s guard of its test purposes uses it through a path
 dependency on this checkout.</p>
+<h1 id="the-merge-queue">The merge queue</h1>
+<p><code>bin/cts-queue</code> checks, pushes and merges tcs-xtce
+branches with no one watching. It runs the full check tcs-xtce’s CI
+runs, on this machine, and merges only what passed it against the newest
+<code>main</code>. Each branch is a worktree of a tcs-xtce checkout, and
+is named to it as an item:</p>
+<ul>
+<li><code>PR:WORKTREE</code> for a branch with an open pull request,
+such as <code>312:assign-element</code>;</li>
+<li><code>-:WORKTREE</code> for a branch with none yet, whose pull
+request it opens from the branch’s commits.</li>
+</ul>
+<p><code>WORKTREE</code> is the part of the worktree’s directory name
+after <code>tcs-xtce-</code>: <code>assign-element</code> is
+<code>tcs-xtce-assign-element</code>.</p>
+<div class="sourceCode" id="cb25"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/cts-queue</span> [--no-merge <span class="kw">|</span> <span class="ex">--batch</span> <span class="pp">[--</span><span class="ss">no</span><span class="pp">-</span><span class="ss">wait</span><span class="pp">]</span>] SLOT ITEM...</span></code></pre></div>
+<p>With no option, it takes the items one at a time. For each, it
+refuses a worktree with uncommitted changes, or on a branch other than
+its pull request’s; merges <code>origin/main</code> into it, rebuilding
+the generated HTML pages where only they conflict and stopping on any
+other conflict; runs a few quick checks (line width, documentation
+headers, cross-references) and, if they pass, the full check, about 40
+minutes; pushes the branch; opens its pull request if it has none; and
+merges it, if <code>main</code> has not moved since the check began. A
+merged item’s worktree, build output and branch are removed, but a
+worktree holding untracked files is kept. An item that fails is
+reported, and the queue goes on to the next. <code>--no-merge</code>
+does everything but the merge.</p>
+<p><code>--batch</code> runs the items as a merge train, the way bors
+and GitLab’s merge trains do: it merges every item into one integration
+branch made from <code>origin/main</code>, in the worktree
+<code>tcs-xtce-train</code>, runs one full check on it, and, if that
+passes, pushes the integration branch to <code>main</code> as a
+fast-forward. <code>main</code> then holds exactly the tree that was
+checked, and GitHub marks each item’s pull request merged. One check
+serves every item, where taking them one at a time needs a check of each
+against the <code>main</code> the last merge made. If the check fails,
+the items the failures point to are checked apart from the rest, each
+alone: a branch that adds or changes a failing test, changes a file
+where a test panicked or a file the log names as failing, or fails a
+quick check the log shows failing. Where nothing points to an item, the
+items are split in half and each half is run as a train of its own, and
+so on, so that the failing branch is found by bisection and the rest
+merge. An item that conflicts with the others is left out of the train
+and reported.</p>
+<p>A slot, <code>SLOT</code>, is the name of a lock file under the queue
+directory’s <code>slots/</code>, such as <code>slot1</code>: one full
+check runs in each slot at a time, and a run waits in
+<code>flock</code>, without polling, until its slot is free. Two runs in
+two slots check two things at once. Train runs all use the one
+integration worktree, so they also take <code>slots/train.lock</code>,
+and run one after another whatever their slots; with
+<code>--no-wait</code>, a train run that finds another under way is
+refused at once, with exit status 1, rather than waiting for it.</p>
+<p>Only <code>cts-queue</code> should merge to tcs-xtce’s
+<code>main</code> while it runs: an item or train whose check began
+before <code>main</code> moved is not merged, but reported to be queued
+again, since its check no longer stands for what the merge would
+make.</p>
+<p>Two environment variables say where things are:</p>
+<table>
+<caption>Where cts-queue looks</caption>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Variable</th>
+<th>What it names</th>
+<th>Unless set</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CTS_QUEUE_DIR</code></td>
+<td>The queue directory: <code>results.txt</code>, <code>logs/</code>
+and <code>slots/</code></td>
+<td><code>$HOME/working/cts-queue</code></td>
+</tr>
+<tr>
+<td><code>CTS_WORK_DIR</code></td>
+<td>The directory holding the checkouts: <code>tcs-xtce</code>, its
+worktrees <code>tcs-xtce-WORKTREE</code> and
+<code>tcs-xtce-train</code>, and <code>tcs-helpers</code>, which each
+check uses as its <code>TCS_HELPERS</code></td>
+<td><code>$HOME/working</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each thing the queue does is a line, with the date and time, in
+<code>results.txt</code>, which is also written on standard error: a
+check begun, a pull request opened, an item merged, a check failed, and
+why. The output of each item’s check is in
+<code>logs/WORKTREE.log</code>, and of each train’s in
+<code>logs/train-NAME.log</code>. <code>NAME</code> is the hour and
+minute the train began, such as <code>1730</code>, and each later round
+adds to its train’s name: <code>a</code> and <code>b</code> for the two
+halves, <code>r</code> for the items no failure pointed to and
+<code>s1</code>, <code>s2</code> and so on for each suspect, as in
+<code>1730ab</code>. The queue directory is the queue’s own, outside
+this checkout, and nothing in it is committed.</p>
+<p>Each check builds from a clean <code>target/</code>, through
+<code>sccache</code> where <code>~/.cargo/bin/sccache</code> is
+installed, so that what an earlier check compiled is not compiled again.
+Two helpers, found beside <code>bin/cts-queue</code>, do one thing each
+for it:</p>
+<table>
+<caption>The helpers of cts-queue</caption>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Script</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bin/cts-queue-clean-build-output DIR</code></td>
+<td>Removes every <code>target</code> directory under <code>DIR</code>,
+and every link named <code>target</code>, after a check, so that each
+slot keeps only one build on disk</td>
+</tr>
+<tr>
+<td><code>bin/cts-queue-copy-references SRC DEST</code></td>
+<td>Copies the fetched files in tcs-xtce’s <code>references</code>
+(schemas and specifications, which git does not track) into a train’s
+worktree, leaving the files git tracks there as they are</td>
+</tr>
+</tbody>
+</table>
+<p><code>cts-queue</code> needs bash, git, <code>gh</code> signed in to
+GitHub, and <code>flock</code>, from util-linux. The tcs-xtce checkout’s
+<code>origin</code> must be on GitHub: the merge commits of a train name
+each pull request as GitHub does, “Merge pull request #N from
+OWNER/BRANCH”, with the owner read from <code>origin</code>’s URL, and a
+train whose <code>origin</code> is elsewhere is refused before any item
+is pushed.</p>
 <h1 id="kernel-dummy-devices">Kernel dummy devices</h1>
 <p>A dummy device is one the kernel makes under a real device’s name,
 with no hardware behind it: a virtual CAN bus (<code>vcan</code>), a
@@ -1538,20 +1689,20 @@ them.</p></li>
 <li><p><strong>They are their owner’s alone.</strong> Each refuses to
 run while any file of the set can be read, written or run by anyone but
 its owner, which a checkout leaves them, and says what to run:</p>
-<div class="sourceCode" id="cb25"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb <span class="dt">\</span></span>
-<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>    mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb <span class="dt">\</span></span>
-<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>    rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule</span></code></pre></div></li>
+<div class="sourceCode" id="cb26"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> bin <span class="kw">&amp;&amp;</span> <span class="fu">chmod</span> go= mk-kernel-dummies rm-kernel-dummies <span class="dt">\</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>    kernel-dummies-guard mkgpio mki2c mkiio mkphc mkuinput mkusb <span class="dt">\</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>    mkv4l2 mkvcan phc-rule rmgpio rmi2c rmiio rmphc rmuinput rmusb <span class="dt">\</span></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>    rmv4l2 rmvcan uinput-rule usb-rule v4l2-rule</span></code></pre></div></li>
 <li><p><strong>They run in a virtual machine.</strong> Tests make their
 dummy devices in a throwaway virtual machine, where root is that
 machine’s own: tcspecial’s <code>make kernel-dummies-test</code> does.
 On a machine that is not a virtual machine they refuse, unless
 <code>--on-this-host</code> comes first, for an example flown on a
 desk:</p>
-<div class="sourceCode" id="cb26"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/mk-kernel-dummies <span class="at">--on-this-host</span> gpio</span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/rm-kernel-dummies <span class="at">--on-this-host</span> gpio</span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/mk-kernel-dummies <span class="at">--on-this-host</span> gpio</span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> bin/rm-kernel-dummies <span class="at">--on-this-host</span> gpio</span></code></pre></div>
 <p>Nothing made survives a reboot.</p></li>
 </ol>
 <h1 id="troubleshooting">Troubleshooting</h1>
@@ -1623,8 +1774,8 @@ again.</p></li>
 <h1 id="uninstalling">Uninstalling</h1>
 <p>Since nothing is installed, removing tcs-helpers is removing its
 checkout:</p>
-<div class="sourceCode" id="cb27"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
+<div class="sourceCode" id="cb28"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="at">-rf</span> ~/working/tcs-helpers</span></code></pre></div>
 <p>The projects then cannot build their packages until it is cloned
 again; everything else they do – building, testing, their own
 documentation – does not use it.</p>
@@ -1633,9 +1784,9 @@ documentation – does not use it.</p>
 in <code>~/bin</code> and an empty <code>~/lib/tcs-helpers</code>. On a
 machine where that was done, remove them before removing the
 checkout:</p>
-<div class="sourceCode" id="cb28"><pre
-class="sourceCode sh"><code class="sourceCode bash"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
+<div class="sourceCode" id="cb29"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ~/working/tcs-helpers</span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> uninstall</span></code></pre></div>
 <p>That removes <code>~/bin/tcs-helpers</code> and
 <code>~/lib/tcs-helpers</code>, or the same under the
 <code>PREFIX</code>, <code>BINDIR</code> and <code>DATADIR</code> that
@@ -1673,6 +1824,20 @@ stand-ins for <code>sudo</code> and
 <li><code>tests/never-packaged.sh</code>, which holds
 <code>never-packaged.sh</code> to refusing a .deb that holds one of
 those scripts, and passing one that does not;</li>
+<li>the tests of <a href="#the-merge-queue">the merge queue</a>, each
+run against temporary queue and work directories, so that nothing is
+fetched, pushed or merged: <code>tests/cts-queue-single-lock.sh</code>,
+that a single run waits for its slot before it touches its item;
+<code>tests/cts-queue-train-lock.sh</code>, that train runs follow one
+another through <code>slots/train.lock</code>, and that
+<code>--no-wait</code> refuses;
+<code>tests/cts-queue-train-owner.sh</code>, that a train reads the
+GitHub owner from <code>origin</code> and is refused where
+<code>origin</code> is not on GitHub;
+<code>tests/cts-queue-clean-build-output.sh</code>, that build
+directories and the links to them are removed and sources kept; and
+<code>tests/cts-queue-copy-references.sh</code>, that fetched reference
+files are copied and tracked ones left alone;</li>
 <li><code>packaging/test-check.sh</code>, which makes installation
 checks with <code>make-check.sh</code> and runs them on stand-in
 programs that pass, fail and hang, holding their output and exit status
