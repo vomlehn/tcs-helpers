@@ -194,6 +194,12 @@ keep those pages up to date, both from `bin/html-pages`:
   the page would be built from text the commit does not hold. A project's
   `make hooks` points git's `core.hooksPath` at this checkout's
   `githooks`, which turns the hook on.
+- Before the pages, the hook also runs a project's `python-layout`
+  target, where its Makefile has one, with `PYTHON_LAYOUT=--staged`, and
+  refuses a commit whose staged Python isn't laid out as the project lays
+  out its Python (tcs-xtce's runs its `pyalign --check`). The target
+  chooses which files are Python and reads them as staged, so a layout
+  fault is found at the commit, not in a merge queue's full check.
 - `html-pages check DIR...`, which a project's `make html-check` runs. It
   rebuilds every page in each directory and fails, naming them, where any
   was behind its source, which catches a commit made without the hook.

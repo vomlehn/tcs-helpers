@@ -94,7 +94,7 @@ check: copy-check
 		tests/cts-queue-page-conflicts.sh \
 		tests/cts-queue-single-lock.sh tests/cts-queue-train-lock.sh \
 		tests/cts-queue-train-owner.sh tests/cts-queue-usage.sh \
-		tests/cts-queue-via-link.sh
+		tests/cts-queue-via-link.sh tests/pre-commit-python-layout.sh
 	@echo "shellcheck found nothing"
 	tests/kernel-dummies-guard.sh
 	tests/never-packaged.sh
@@ -107,6 +107,7 @@ check: copy-check
 	tests/cts-queue-train-owner.sh
 	tests/cts-queue-usage.sh
 	tests/cts-queue-via-link.sh
+	tests/pre-commit-python-layout.sh
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"
 	cd copy-check && cargo fmt --check
