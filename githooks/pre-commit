@@ -14,6 +14,10 @@
 # staged files, and the commit is refused if one shares a run of words
 # with a third-party source.
 #
+# Then the Python layout: where the project's Makefile has a
+# python-layout target, it is run on the staged files, and the commit is
+# refused if one isn't laid out as the project lays out its Python.
+#
 # Then the pages: each page of a source the commit changes is rebuilt and
 # added to it.
 
@@ -41,6 +45,16 @@ fi
 if [ -n "$(git diff --cached --name-only --diff-filter=ACM)" ] &&
    make -n copy-check > /dev/null 2>&1; then
 	make --no-print-directory -s copy-check COPY_CHECK=--staged
+fi
+
+# The Python layout: where the commit adds or changes a file, and the
+# project's Makefile has a python-layout target, that target is run with
+# PYTHON_LAYOUT=--staged, and the commit is refused if a staged Python
+# file isn't laid out as the project lays out its Python. The target
+# chooses which files are Python, and reads them as staged.
+if [ -n "$(git diff --cached --name-only --diff-filter=ACMR)" ] &&
+   make -n python-layout > /dev/null 2>&1; then
+	make --no-print-directory -s python-layout PYTHON_LAYOUT=--staged
 fi
 
 exec "$(dirname "$0")/../bin/html-pages" stage

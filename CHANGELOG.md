@@ -13,6 +13,10 @@ needs, which `tcs-helpers --require` checks.
 
 ### Added
 
+- The pre-commit hook runs a project's `python-layout` target, where its
+  Makefile has one, with `PYTHON_LAYOUT=--staged`, and refuses a commit
+  whose staged Python isn't laid out as the project lays it out.
+
 - `bin/cts-queue`, the merge queue of tcs-xtce, with its helpers
   `bin/cts-queue-clean-build-output` and `bin/cts-queue-copy-references`
   and its tests, moved here from a directory of their own: it checks,
