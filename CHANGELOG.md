@@ -13,6 +13,12 @@ needs, which `tcs-helpers --require` checks.
 
 ### Added
 
+- `bin/cts-queue`'s quick checks, run before the full check, also run
+  the project's `changelog-check`, rustfmt on the Rust files the branch
+  changes, and the Python layout check, with pyalign built once into the
+  queue's own `tools-target` directory, so that a train that would fail
+  on formatting fails in seconds rather than after its 40-minute check.
+
 - The pre-commit hook runs a project's `python-layout` target, where its
   Makefile has one, with `PYTHON_LAYOUT=--staged`, and refuses a commit
   whose staged Python isn't laid out as the project lays it out.

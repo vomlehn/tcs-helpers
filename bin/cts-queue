@@ -149,10 +149,51 @@ full_check() {
 	return $rc
 }
 
-# quick_check LOG: the checks that take seconds and need no build (line
-# width, doc headers, cross-references), run before the full check, which
-# takes about 40 minutes: most failed full checks failed one of these.
-# Returns non-zero, with the failures in LOG, if any fails.
+# rust_format_check LOG: run rustfmt --check on each Rust file the
+# branch changes from origin/main, as fmt-check does on every file but
+# without generating the code it includes. A file whose modules or
+# includes are generated can't be read before a build: rustfmt stops on
+# it with an error and no "Diff in", and the full check's fmt-check covers
+# it. Returns non-zero if rustfmt finds any file laid out otherwise.
+rust_format_check() {
+	local log=$1 base f out rc=0
+	base=$(git merge-base HEAD origin/main) || return 0
+	while IFS= read -r f; do
+		[ -f "$f" ] || continue
+		# rustfmt takes its settings from the rustfmt.toml nearest
+		# the file, as cargo fmt does.
+		out=$(rustfmt --check "$f" 2>&1) && continue
+		if printf '%s\n' "$out" | grep -q '^Diff in '; then
+			printf '%s\n' "$out" >> "$log"
+			rc=1
+		else
+			echo "rustfmt could not read $f before a build;" \
+				"fmt-check covers it" >> "$log"
+		fi
+	done < <(git diff --name-only --diff-filter=AM "$base" HEAD \
+		-- '*.rs')
+	return $rc
+}
+
+# python_layout_check LOG: check the hand-written Python is laid out as
+# pyalign lays it out (the project's make python-layout), with pyalign
+# built in a target directory of the queue's own that no clean removes,
+# so that after the first build it takes seconds. Skipped where the
+# project has no python-layout.
+python_layout_check() {
+	local log=$1 target="$Q/tools-target"
+	[ -f bin/python-layout ] || return 0
+	# bin/python-layout builds pyalign with cargo, into this target.
+	CARGO_TARGET_DIR=$target make --no-print-directory python-layout \
+		PYTHON_LAYOUT=--tracked PYALIGN="$target/release/pyalign" \
+		>> "$log" 2>&1
+}
+
+# quick_check LOG: the checks that take seconds and need no build of the
+# project (line width, doc headers, cross-references, the change log,
+# rustfmt on the changed files, the Python layout), run before the full
+# check, which takes about 40 minutes: most failed full checks failed one
+# of these. Returns non-zero, with the failures in LOG, if any fails.
 quick_check() {
 	local log=$1 rc=0
 	echo "== quick checks" >> "$log"
@@ -161,6 +202,11 @@ quick_check() {
 	if [ -f tests/xref_check.py ]; then
 		python3 -I tests/xref_check.py >> "$log" 2>&1 || rc=1
 	fi
+	if make -n changelog-check > /dev/null 2>&1; then
+		make changelog-check >> "$log" 2>&1 || rc=1
+	fi
+	rust_format_check "$log" || rc=1
+	python_layout_check "$log" || rc=1
 	return $rc
 }
 
