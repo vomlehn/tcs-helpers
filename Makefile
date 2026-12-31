@@ -95,6 +95,7 @@ check: copy-check
 		tests/cts-queue-single-lock.sh tests/cts-queue-train-lock.sh \
 		tests/cts-queue-train-owner.sh tests/cts-queue-usage.sh \
 		tests/cts-queue-via-link.sh tests/cts-queue-quick-format.sh \
+		tests/cts-queue-refresh.sh \
 		tests/pre-commit-python-layout.sh
 	@echo "shellcheck found nothing"
 	tests/kernel-dummies-guard.sh
@@ -109,6 +110,7 @@ check: copy-check
 	tests/cts-queue-usage.sh
 	tests/cts-queue-via-link.sh
 	tests/cts-queue-quick-format.sh
+	tests/cts-queue-refresh.sh
 	tests/pre-commit-python-layout.sh
 	python3 -I bin/operational-names --self-test
 	@echo "operational-names judges every name it is tested with rightly"

@@ -44,8 +44,9 @@
 # branch other than the PR's; merge origin/main, with cts-queue-merge
 # (conflicts only in generated pages, marked linguist-generated in
 # .gitattributes, are left to one rebuild of the pages after the merge,
-# in a commit of its own; any other conflict is reported); run the full
-# check under the slot lock; push; open the PR if there is none; merge
+# in a commit of its own; any other conflict is reported); bring what is
+# generated up to date (make refresh), run the quick checks and then the
+# full check, under the slot lock; push; open the PR if there is none; merge
 # it if main hasn't moved; then remove the worktree, its build output and
 # the branch. A failing item is reported in results.txt with its log,
 # and the queue goes on.
@@ -190,8 +191,9 @@ python_layout_check() {
 }
 
 # quick_check LOG: the checks that take seconds and need no build of the
-# project (line width, doc headers, cross-references, the change log,
-# rustfmt on the changed files, the Python layout), run before the full
+# project (line width, doc headers, cross-references, the demo's
+# readings, the change log, rustfmt on the changed files, the Python
+# layout), run before the full
 # check, which takes about 40 minutes: most failed full checks failed one
 # of these. Returns non-zero, with the failures in LOG, if any fails.
 quick_check() {
@@ -202,6 +204,11 @@ quick_check() {
 	if [ -f tests/xref_check.py ]; then
 		python3 -I tests/xref_check.py >> "$log" 2>&1 || rc=1
 	fi
+	# The demo mission's readings, one file per issue (tcs-xtce #374).
+	if [ -f tests/demo_readings_check.py ]; then
+		python3 -I tests/demo_readings_check.py >> "$log" 2>&1 ||
+			rc=1
+	fi
 	if make -n changelog-check > /dev/null 2>&1; then
 		make changelog-check >> "$log" 2>&1 || rc=1
 	fi
@@ -210,22 +217,50 @@ quick_check() {
 	return $rc
 }
 
-# unlocked_check LOG: run the quick checks, then, if they pass,
-# full_check in the current directory, by a caller already holding the
-# slot.
-unlocked_check() {
+# refresh_tree LOG: bring everything generated in the current directory
+# up to date after main is merged in, before any check reads it: the
+# project's make refresh, or, where it has none yet (tcs-xtce before its
+# #374), make generate python c-runtime, the parts refresh makes but for
+# the pages, which cts-queue-merge's pages command has already made.
+# Returns non-zero, with make's output in LOG, if any part failed.
+refresh_tree() {
+	local log=$1
+	echo "== refresh" >> "$log"
+	if make -n refresh > /dev/null 2>&1; then
+		make refresh >> "$log" 2>&1
+	else
+		make generate python c-runtime >> "$log" 2>&1
+	fi
+}
+
+# fresh_quick_check LOG: refresh_tree, then the quick checks, in the
+# current directory. Returns non-zero, saying which failed in LOG, if
+# either did, with the build output refresh_tree made removed, as
+# full_check removes its own.
+fresh_quick_check() {
+	refresh_tree "$1" || {
+		echo "REFRESH FAILED; checks not run" >> "$1"
+		"$queue_bin/cts-queue-clean-build-output" .
+		return 1; }
 	quick_check "$1" || {
 		echo "QUICK CHECKS FAILED; full check not run" >> "$1"
+		"$queue_bin/cts-queue-clean-build-output" .
 		return 1; }
+}
+
+# unlocked_check LOG: refresh what is generated and run the quick
+# checks, then, if they pass, full_check in the current directory, by a
+# caller already holding the slot.
+unlocked_check() {
+	fresh_quick_check "$1" || return 1
 	full_check "$1"
 }
 
-# locked_check LOG: run the quick checks, then, if they pass, full_check
-# in the current directory while holding this run's slot.
+# locked_check LOG: refresh what is generated and run the quick checks,
+# then, if they pass, full_check in the current directory while holding
+# this run's slot.
 locked_check() {
-	quick_check "$1" || {
-		echo "QUICK CHECKS FAILED; full check not run" >> "$1"
-		return 1; }
+	fresh_quick_check "$1" || return 1
 	# The child shell gets the function but not this shell's variables:
 	# give it queue_bin, which full_check needs to clean build output.
 	flock "$Q/slots/$slot.lock" bash -c "queue_bin='$queue_bin';
