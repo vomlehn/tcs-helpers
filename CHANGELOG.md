@@ -13,6 +13,15 @@ needs, which `tcs-helpers --require` checks.
 
 ### Added
 
+- `bin/cts-queue` brings everything generated in the checked tree up to
+  date before its checks, after merging main in: the project's
+  `make refresh`, or `make generate python c-runtime` where it has none,
+  so that no check reads code generated before the merge. A refresh that
+  fails stops the checks, and the build output of a run stopped by its
+  quick checks is removed too. The quick checks also run tcs-xtce's
+  `tests/demo_readings_check.py` where it is there. Tested by
+  `tests/cts-queue-refresh.sh`.
+
 - `bin/cts-queue`'s quick checks, run before the full check, also run
   the project's `changelog-check`, rustfmt on the Rust files the branch
   changes, and the Python layout check, with pyalign built once into the

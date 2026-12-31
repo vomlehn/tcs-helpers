@@ -910,9 +910,12 @@ worktree with uncommitted changes, or on a branch other than its pull
 request's; merges `origin/main` into it, keeping the branch's side of
 any generated page that conflicts and stopping on any other conflict,
 then builds the pages again in a commit of their own (see "Generated
-pages" below); runs a few quick checks (line width, documentation
-headers, cross-references) and, if they pass, the full check, about 40
-minutes; pushes the branch; opens its pull request if it has none; and
+pages" below); brings everything generated up to date with the
+project's `make refresh` (`make generate python c-runtime` where it has
+no such target), so that no check reads code generated before the merge;
+runs a few quick checks (line width, documentation headers,
+cross-references, the demo mission's readings) and, if they pass, the
+full check, about 40 minutes; pushes the branch; opens its pull request if it has none; and
 merges it, if `main` has not moved since the check began. A merged
 item's worktree, build output and branch are removed, but a worktree
 holding untracked files is kept. An item that fails is reported, and the
@@ -1209,7 +1212,11 @@ together once `make hooks` has been run here.
   `tests/cts-queue-clean-build-output.sh`, that build directories and
   the links to them are removed and sources kept;
   `tests/cts-queue-copy-references.sh`, that fetched reference files are
-  copied and tracked ones left alone; and
+  copied and tracked ones left alone;
+  `tests/cts-queue-refresh.sh`, that what is generated is brought up to
+  date, by `make refresh` or its three parts, before the quick checks,
+  and those before the full check, and that a failed refresh stops the
+  checks and removes what it built; and
   `tests/cts-queue-page-conflicts.sh`, that `cts-queue-merge` resolves a
   merge whose conflicts are only in generated pages and builds the pages
   again from the merged source in a commit of their own, and stops on a
